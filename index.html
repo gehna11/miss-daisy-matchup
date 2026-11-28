@@ -1,0 +1,1416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daisy Robot Matchup</title>
+<link rel="icon" type="image/png" href="images/miss-daisy-flower-only.png">
+<style>
+  /* Miss Daisy 341 colors: navy blue + daisy yellow */
+  :root {
+    --navy: #0b3d91; --navy-dark: #072a66; --gold: #ffcd00; --gold-dark: #d9a400;
+    --bg: #f2f5fb; --card: #ffffff; --text: #0e1a33; --muted: #56627a; --line: #d7deeb;
+    --accent: #0b3d91; --accent-text: #ffffff;
+    --better: #fff1b3; --better-text: #5c4500;
+    --warn: #fff1b3; --btn: #e6ecf7; --flash: #fff3b0;
+    --dnp: #fde7e7; --dnp-line: #e5a3a3; --dnp-text: #b42318;
+    --up: #136c2e; --down: #b42318; --ours: #dbe6fa; --ok: #136c2e;
+    --best-bg: #ffcd00; --best-text: #0b2350;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0a1224; --card: #121d36; --text: #e9eefa; --muted: #9aa8c4; --line: #26345a;
+      --accent: #ffcd00; --accent-text: #0a1224;
+      --better: #3d3410; --better-text: #ffe066;
+      --warn: #3d3410; --btn: #1c2a4b; --flash: #3d3410;
+      --dnp: #3d1c1c; --dnp-line: #8a3b3b; --dnp-text: #ff9b94;
+      --up: #7ee2a0; --down: #ff9b94; --ours: #1d3266; --ok: #7ee2a0;
+      --best-bg: #ffcd00; --best-text: #0a1224;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 17px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 18px;
+           background: var(--navy); color: #fff; border-bottom: 4px solid var(--gold); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { height: 42px; width: auto; flex: none; background: #fff; border-radius: 10px; padding: 2px; }
+  .brand h1 { font-size: 20px; margin: 0; line-height: 1.1; }
+  .brand .team { font-size: 12px; color: var(--gold); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .data-tag { background: rgba(255,255,255,0.15); padding: 2px 10px; border-radius: 99px; font-size: 13px; }
+  .data-tag.real { background: var(--gold); color: var(--navy-dark); font-weight: 700; }
+  header select { font: inherit; font-size: 14px; padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.4);
+                  background: var(--navy-dark); color: #fff; max-width: 280px; }
+  nav { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  nav button { font-size: 15px; background: transparent; color: #fff; border-color: rgba(255,255,255,0.35); }
+  nav button.active { background: var(--gold); color: var(--navy-dark); border-color: var(--gold); font-weight: 700; }
+
+  button { font: inherit; color: var(--text); background: var(--btn); border: 1px solid var(--line);
+           border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+  button:hover { filter: brightness(0.95); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  main { padding: 10px 18px; max-width: 1800px; margin: 0 auto; }
+  .hidden { display: none !important; }
+  .low-conf { color: var(--muted); font-size: 13px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  h3.section-title { margin: 20px 0 8px; }
+  input.field { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line);
+                background: var(--bg); color: var(--text); }
+  .banner { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap;
+            background: var(--gold); color: var(--navy-dark); padding: 8px 16px; font-weight: 600; }
+  .badge-us { display: inline-block; background: var(--gold); color: var(--navy-dark); font-weight: 800; font-size: 12px;
+              padding: 1px 8px; border-radius: 99px; letter-spacing: 0.04em; }
+  .focus-star { color: var(--gold-dark); font-weight: 800; }
+
+  /* Sorting progress meter */
+  .meter { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+  .meter .bar { width: 160px; height: 8px; border-radius: 99px; background: var(--btn); overflow: hidden; }
+  .meter .bar div { height: 100%; background: var(--accent); }
+  .meter.done { color: var(--ok); font-weight: 700; }
+  .meter.done .bar div { background: var(--ok); }
+
+  /* ---------- Vote screen (fits a laptop screen without scrolling) ---------- */
+  .vote-top { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+  .prompt { font-size: clamp(22px, 2vw, 30px); font-weight: 800; color: var(--accent); }
+  .subline { display: flex; gap: 18px; justify-content: center; align-items: center; flex-wrap: wrap;
+             margin: 2px 0 8px; font-size: 14px; color: var(--muted); }
+  .blind-on { background: var(--warn); }
+  .arena { display: grid; grid-template-columns: 1fr 170px 1fr; gap: 14px; align-items: start; }
+  .card { background: var(--card); border: 2px solid var(--line); border-top: 6px solid var(--navy); border-radius: 14px;
+          padding: 10px 14px 12px; transition: background 0.25s, border-color 0.25s; }
+  .card.flash { background: var(--flash); border-color: var(--gold); }
+  .card.us { border-top-color: var(--gold); }
+  .card-top { display: flex; gap: 14px; align-items: center; }
+  /* Sizes grow with the screen HEIGHT, so a big TV is filled and a laptop still fits without scrolling. */
+  .photo { width: clamp(120px, 22vh, 300px); aspect-ratio: 4 / 3; flex: none; border-radius: 10px; background: var(--btn);
+           display: flex; align-items: center; justify-content: center; font-size: clamp(24px, 4.5vh, 56px);
+           font-weight: 800; color: var(--muted); overflow: hidden; }
+  .photo img { width: 100%; height: 100%; object-fit: cover; }
+  .team-num { font-size: clamp(30px, 5.5vh, 64px); font-weight: 800; line-height: 1; }
+  .team-name { color: var(--muted); font-size: clamp(15px, 2.3vh, 26px); margin-top: 2px; }
+  .badges { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .role { font-size: 13px; padding: 1px 10px; border-radius: 99px; background: var(--btn); }
+  .stat-cols { column-count: 2; column-gap: 18px; margin-top: 8px; }
+  .stat-sec { break-inside: avoid; margin-bottom: 6px; }
+  .stat-sec h4 { margin: 4px 0 2px; font-size: clamp(11px, 1.5vh, 15px); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+  .stat-row { display: flex; justify-content: space-between; gap: 8px; padding: clamp(3px, 0.55vh, 8px) 6px; border-top: 1px solid var(--line);
+              font-size: clamp(13px, 2.1vh, 24px); }
+  .stat-row span:last-child { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+  .stat-row.better { background: var(--better); color: var(--better-text); border-radius: 6px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .notes { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: var(--bg); font-size: clamp(13px, 1.9vh, 20px); }
+  .pick { width: 100%; margin-top: 8px; font-size: clamp(18px, 2.8vh, 30px); padding: clamp(8px, 1.3vh, 16px); font-weight: 800; }
+  .middle { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding-top: 40px; }
+  .middle .vs { display: flex; justify-content: center; }
+  .middle .vs img { width: 76px; height: auto; }
+  #btnTie { font-size: 17px; padding: 10px 8px; }
+  .tie-note { font-size: 12px; color: var(--muted); text-align: center; margin-top: -4px; }
+  #btnUndo { background: transparent; border: 1px dashed var(--line); font-size: 13px; padding: 6px 8px; color: var(--muted); }
+  #btnHelp { background: transparent; border: none; font-size: 13px; color: var(--accent); text-decoration: underline; padding: 2px; }
+  .help-box { font-size: 13px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .help-box p { margin: 0 0 6px; }
+  .keys { color: var(--muted); font-size: 12px; text-align: center; }
+  .status { text-align: center; color: var(--muted); min-height: 20px; margin-top: 6px; font-size: 14px; }
+
+  /* ---------- Rankings / Pick Board tables ---------- */
+  .rank-tools { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+  .rank-tools .spacer { flex: 1; }
+  .rank-tools label { display: inline-flex; gap: 6px; align-items: center; font-size: 15px; }
+  .table-wrap { overflow-x: auto; }
+  table.rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.rank th, table.rank td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  table.rank th { color: var(--muted); font-size: 13px; font-weight: 600; }
+  table.rank .num { text-align: right; }
+  table.rank tr.tier td { background: var(--navy); color: #fff; font-weight: 700; font-size: 15px; padding: 6px 10px; }
+  table.rank tr.low-conf td { color: var(--muted); }
+  table.rank tr.us td { background: var(--better); color: var(--better-text); }
+  table.rank tr.taken td { opacity: 0.4; }
+  table.rank tr.taken td.team-cell { text-decoration: line-through; }
+  table.rank tr.ours td { background: var(--ours); }
+  .unsure { color: var(--down); font-weight: 800; margin-left: 4px; }
+  table.board th.sortable { cursor: pointer; user-select: none; }
+  table.board th.sortable:hover { color: var(--text); }
+  table.board th.sorted { color: var(--accent); }
+  table.board td.notes-cell { white-space: normal; min-width: 220px; max-width: 360px; font-size: 14px; }
+  table.board td.best-val { background: var(--better); color: var(--better-text); font-weight: 700; }
+  table.board .mini { font-size: 12px; padding: 3px 8px; }
+  .compare { margin-bottom: 14px; }
+  .compare h3 { margin: 0 0 8px; font-size: 18px; }
+
+  /* ---------- Setup ---------- */
+  .setup h2 { margin: 0 0 4px; font-size: 22px; }
+  .setup p.help, .data-panel p.help { color: var(--muted); margin: 0 0 12px; }
+  .data-panel { margin-bottom: 14px; border-left: 6px solid var(--gold); }
+  .data-panel h2 { margin: 0 0 4px; font-size: 20px; }
+  .form-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .form-row label.lbl { min-width: 110px; font-weight: 600; }
+  #eventKey { width: 160px; }
+  .key-ok { color: var(--ok); font-weight: 700; }
+  .key-missing { color: var(--down); font-weight: 700; }
+  .event-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .event-list button { font-size: 14px; padding: 6px 10px; text-align: left; }
+  .event-list button small { display: block; color: var(--muted); font-size: 12px; }
+  .update-status { min-height: 22px; font-size: 15px; }
+  .update-status.error { color: var(--down); font-weight: 600; }
+  .own-team { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  #ownTeam { width: 120px; }
+  .prior-row { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .prior-row input { width: 20px; height: 20px; }
+  .mode-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .mode-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .mode-switch button { border: none; border-radius: 0; }
+  .mode-switch button.on-dnp { background: var(--dnp); color: var(--dnp-text); font-weight: 700; }
+  .mode-switch button.on-focus { background: var(--navy); color: #fff; font-weight: 700; }
+  .focus-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .focus-tools button { font-size: 14px; padding: 6px 10px; }
+  .team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 8px; }
+  .team-grid button { padding: 9px 6px; line-height: 1.2; }
+  .team-grid button .n { display: block; font-size: 21px; font-weight: 800; }
+  .team-grid button .s { display: block; font-size: 12px; color: var(--muted); }
+  .team-grid button.dnp { background: var(--dnp); border-color: var(--dnp-line); }
+  .team-grid button.dnp .s { color: var(--dnp-text); font-weight: 700; }
+  .team-grid button.own { background: var(--gold); color: var(--navy-dark); }
+  .team-grid button.own .s { color: var(--navy-dark); font-weight: 700; }
+  .team-grid button.focus { background: var(--navy); color: #fff; border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+  .team-grid button.focus .s { color: var(--gold); font-weight: 700; }
+  .team-grid button.own.focus { box-shadow: inset 0 0 0 3px var(--navy); background: var(--gold); color: var(--navy-dark); }
+  .dnp-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .dnp-row strong { min-width: 70px; }
+  .dnp-row input { flex: 1; min-width: 180px; font-size: 16px; }
+  .setup-footer { display: flex; gap: 14px; align-items: center; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+  .setup-footer .count { color: var(--muted); }
+  .setup-footer .primary { font-size: 19px; padding: 11px 22px; }
+
+  /* ---------- Live Draft ---------- */
+  .best { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;
+          background: var(--best-bg); color: var(--best-text); border-radius: 14px; padding: 14px 20px; }
+  .best .label { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+  .best .team { font-size: 42px; font-weight: 800; }
+  .best .then { margin-left: auto; font-size: 18px; font-weight: 600; }
+  .draft-row { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--line);
+               cursor: pointer; font-variant-numeric: tabular-nums; }
+  .draft-row:hover { background: var(--bg); }
+  .draft-row .rk { width: 32px; text-align: right; color: var(--muted); }
+  .draft-row .tm { flex: 1; font-size: 19px; }
+  .draft-row .tm b { font-size: 23px; }
+  .draft-row .info { color: var(--muted); font-size: 15px; }
+  .draft-row.taken { opacity: 0.45; }
+  .draft-row.taken .tm { text-decoration: line-through; }
+  .draft-row.ours { background: var(--ours); }
+  .draft-row.us { background: var(--better); color: var(--better-text); cursor: default; }
+  .draft-row .tag { font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--btn); }
+  .draft-tier { padding: 8px 12px; font-weight: 700; background: var(--navy); color: #fff; }
+
+  @media (max-width: 900px) {
+    .arena { grid-template-columns: 1fr; }
+    .middle { padding-top: 0; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+    .middle .vs, .keys { display: none; }
+    .stat-cols { column-count: 1; }
+    .best .then { margin-left: 0; }
+    nav { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <img src="images/miss-daisy-flower-only.png" alt="Miss Daisy flower">
+    <div><div class="team">Miss Daisy · 341</div><h1>Robot Matchup</h1></div>
+  </div>
+  <span class="data-tag" id="dataTag"></span>
+  <select id="dataPick" title="Which event's data to use"></select>
+  <nav>
+    <button id="tabSetup">Setup</button>
+    <button id="tabVote">Vote</button>
+    <button id="tabRank">Rankings</button>
+    <button id="tabBoard">Pick Board</button>
+    <button id="tabDraft">Live Draft</button>
+  </nav>
+</header>
+<div class="banner hidden" id="banner"></div>
+
+<main>
+  <!-- SETUP SCREEN -->
+  <section id="setupView" class="hidden">
+    <div class="panel data-panel">
+      <h2>Event data from The Blue Alliance</h2>
+      <p class="help">Load an event <b>before it starts</b> (uses each team's most recent event as a starting point),
+        then click <b>Load / update</b> during or after the event to pull the latest results and robot photos.</p>
+      <div class="form-row">
+        <span class="lbl"><b>TBA key:</b></span>
+        <span id="keyStatus"></span>
+      </div>
+      <div class="form-row">
+        <label class="lbl" for="eventKey">Event key</label>
+        <input id="eventKey" class="field" type="text" placeholder="2026mrcmp">
+        <button id="btnListEvents">Show this season's events</button>
+      </div>
+      <div class="event-list" id="eventList"></div>
+      <div class="form-row">
+        <button class="primary" id="btnUpdate">Load / update this event</button>
+        <label><input type="checkbox" id="autoUpdate"> Check TBA for new data each time the app opens</label>
+      </div>
+      <div class="update-status" id="updateStatus"></div>
+    </div>
+
+    <div class="panel setup">
+      <h2>Before voting: which teams should we look at?</h2>
+      <p class="help">Use <b>✕ Do Not Pick</b> to remove teams we won't consider. Use <b>★ Focus group</b> to vote on
+        only a certain group (for example, the top 16). Click a team again to undo. You can come back here any time.</p>
+      <div class="own-team">
+        <label for="ownTeam"><strong>Our team number:</strong></label>
+        <input id="ownTeam" class="field" type="number" placeholder="341">
+        <span class="low-conf">We vote on our own robot too, so we know where we stand. It gets a gold "US" badge.</span>
+      </div>
+      <label class="prior-row">
+        <input type="checkbox" id="usePrior">
+        <span><strong>Start the ranking from the stats</strong> (recommended). Votes then only fix where the stats are wrong, so far fewer votes are needed.</span>
+      </label>
+      <div class="mode-row">
+        <strong>Clicking a team:</strong>
+        <span class="mode-switch">
+          <button id="modeDnp">✕ Do Not Pick</button>
+          <button id="modeFocus">★ Focus group</button>
+        </span>
+        <span class="low-conf" id="modeHelp"></span>
+      </div>
+      <div class="focus-tools" id="focusTools">
+        <span class="low-conf">Quick pick by stats:</span>
+        <button data-top="8">Top 8</button>
+        <button data-top="16">Top 16</button>
+        <button data-top="24">Top 24</button>
+        <button id="btnClearFocus">Clear focus group</button>
+      </div>
+      <div class="team-grid" id="teamGrid"></div>
+      <div id="dnpList"></div>
+      <div class="setup-footer">
+        <span class="count" id="setupCount"></span>
+        <button class="primary" id="btnStart">Start voting →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VOTE SCREEN -->
+  <section id="voteView" class="hidden">
+    <div class="vote-top">
+      <div class="prompt">Who would be a better first pick?</div>
+      <button id="btnBlind">Blind mode: Off</button>
+    </div>
+    <div class="subline">
+      <span>Votes so far: <b id="voteCount">0</b></span>
+      <span class="meter" id="voteMeter"></span>
+    </div>
+    <div class="arena">
+      <div class="card" id="cardLeft"></div>
+      <div class="middle">
+        <div class="vs"><img src="images/miss-daisy-flower-only.png" alt=""></div>
+        <button id="btnTie">Too close (Tie)</button>
+        <div class="tie-note">Only if they're truly equal</div>
+        <button id="btnUndo">Undo last vote</button>
+        <button id="btnHelp">What do Tie and Undo do?</button>
+        <div class="help-box hidden" id="helpBox">
+          <p><b>Pick</b> = a full win for that robot and a loss for the other.</p>
+          <p><b>Tie</b> = a real vote: each robot gets half a win, so their ratings move closer together.
+            It tells the app "these two are equal," so use it only when that's true.</p>
+          <p><b>Undo</b> = takes back the last vote and shows that matchup again.</p>
+        </div>
+        <div class="keys">Keys: ← / → pick · T tie<br>U undo · B blind mode</div>
+      </div>
+      <div class="card" id="cardRight"></div>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <!-- RANKINGS SCREEN -->
+  <section id="rankView" class="hidden">
+    <div class="panel">
+      <div class="rank-tools">
+        <strong>Ranking from <span id="rankVotes">0</span> votes</strong>
+        <span class="meter" id="rankMeter"></span>
+        <span class="spacer"></span>
+        <label id="focusFilterWrap"><input type="checkbox" id="rankFocusOnly"> Only ★ focus group</label>
+        <label><input type="checkbox" id="showTiers"> Show tiers</label>
+        <button id="btnCsv">Download ranking (CSV)</button>
+        <button id="btnReset">Clear all votes</button>
+      </div>
+      <div class="table-wrap">
+        <table class="rank">
+          <thead><tr>
+            <th class="num">#</th><th>Team</th><th class="num">Rating</th><th class="num">Votes</th>
+            <th class="num">W-L-T</th><th class="num">Est. pts</th><th>Trend</th><th class="num">Worst / avg / best</th>
+            <th>Climb</th><th>Info</th>
+          </tr></thead>
+          <tbody id="rankBody"></tbody>
+        </table>
+      </div>
+      <p class="low-conf" id="rankFootnote"></p>
+      <div id="dnpRankWrap" class="hidden">
+        <h3 class="section-title">Do Not Pick</h3>
+        <table class="rank">
+          <thead><tr><th>Team</th><th>Reason</th></tr></thead>
+          <tbody id="dnpRankBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- PICK BOARD SCREEN -->
+  <section id="boardView" class="hidden">
+    <div class="panel compare hidden" id="comparePanel"></div>
+    <div class="panel">
+      <div class="rank-tools">
+        <strong>Pick Board</strong>
+        <span class="low-conf">Click a column name to sort. Tick up to 3 teams to compare them side by side.</span>
+        <span class="spacer"></span>
+        <label><input type="checkbox" id="boardHideTaken"> Hide taken teams</label>
+        <label id="boardFocusWrap"><input type="checkbox" id="boardFocusOnly"> Only ★ focus group</label>
+      </div>
+      <div class="table-wrap">
+        <table class="rank board">
+          <thead id="boardHead"></thead>
+          <tbody id="boardBody"></tbody>
+        </table>
+      </div>
+      <p class="low-conf">Taken / Ours marks are shared with the Live Draft tab. The best value in each column is highlighted.</p>
+    </div>
+  </section>
+
+  <!-- LIVE DRAFT SCREEN -->
+  <section id="draftView" class="hidden">
+    <div class="best" id="bestBox"></div>
+    <div class="panel">
+      <div class="rank-tools">
+        <span>Click a team when another alliance picks it. Click <b>Ours</b> for teams we pick. Click again to undo.</span>
+        <span class="spacer"></span>
+        <button id="btnDraftReset">Reset draft</button>
+      </div>
+      <div id="draftList"></div>
+    </div>
+  </section>
+</main>
+
+<script src="js/settings.js"></script>
+<script src="data/fake-sample-data_32-teams.js"></script>
+<script src="data/real-data_2026-FMA-District-Championship.js"></script>
+<script src="js/tba-event-loader.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    keys() { try { return Object.keys(localStorage); } catch (e) { return []; } },
+  };
+  const SETTINGS = window.APP_SETTINGS || {};
+  const TBA_KEY = String(SETTINGS.tbaKey || '').trim();
+
+  // ---------- Which data set? ----------
+  // Built-in data files add themselves to window.DATASETS. Events loaded from TBA in the app
+  // are saved in this browser as "robot-matchup-live:<eventKey>".
+  const DATASETS = Object.assign({}, window.DATASETS || {});
+  if (window.SAMPLE_TEAMS) DATASETS.sample = { name: 'Sample data (made up)', kind: 'sample', teams: window.SAMPLE_TEAMS };
+  store.keys().filter(k => k.startsWith('robot-matchup-live:')).forEach(k => {
+    try { const d = JSON.parse(store.get(k)); if (d && d.teams) DATASETS['live:' + d.eventKey] = d; } catch (e) {}
+  });
+  const order = id => id.startsWith('live:') ? 0 : id === 'sample' ? 2 : 1;
+  const ids = Object.keys(DATASETS).sort((a, b) => order(a) - order(b)
+    || (DATASETS[b].updated || 0) - (DATASETS[a].updated || 0));
+  let dataId = store.get('robot-matchup-dataset');
+  if (!DATASETS[dataId]) dataId = ids[0];
+  const DATA = DATASETS[dataId] || { name: 'No data', kind: 'sample', teams: [] };
+  const IS_REAL = DATA.kind !== 'sample';
+
+  function ago(ms) {
+    const m = Math.round((Date.now() - ms) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60);
+    return h < 48 ? h + ' h ago' : Math.round(h / 24) + ' days ago';
+  }
+  ids.forEach(id => {
+    const d = DATASETS[id];
+    const o = document.createElement('option');
+    o.value = id;
+    o.textContent = d.name + (d.live ? ' · TBA, updated ' + ago(d.updated) : '');
+    o.selected = id === dataId;
+    $('dataPick').appendChild(o);
+  });
+  $('dataPick').addEventListener('change', () => { store.set('robot-matchup-dataset', $('dataPick').value); location.reload(); });
+  $('dataTag').textContent = !IS_REAL ? 'Made-up data'
+    : DATA.stage === 'baseline' ? 'Real data · pre-event (last-event stats)' : 'Real data · ' + (DATA.source || '');
+  $('dataTag').classList.toggle('real', IS_REAL);
+
+  // ---------- Data ----------
+  const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+  // Turns a value into a number, or null if it's missing (so that stat gets hidden).
+  const num = v => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v))) ? null : Number(v);
+
+  // TBA data uses different column names, so translate them to the app's names.
+  function fromTba(t) {
+    return {
+      team_number: t.team_number, team_name: t.team_name, match_points: t.match_points,
+      event_rank: t.rank, record: t.record, ranking_score: t.rs, baseline_from: t.baseline_from || null,
+      baseline_season: t.baseline_season || null, prev_pct: t.prev_pct, prev_z: t.prev_z,
+      exp_pts: t.opr, auto_fuel_avg: t.auto_fuel, teleop_fuel_avg: t.teleop_fuel,
+      auto_climb_pts: t.auto_tower, endgame_climb_pts: t.endgame_tower, photo_url: t.photo_url || '',
+    };
+  }
+
+  // Rough 2026 point values: 1 per fuel in an active hub, 15 for an auto L1 climb,
+  // endgame climb L1/L2/L3 = 10/20/30. Used for the sample data's "expected points".
+  const CLIMB_POINTS = { None: 0, L1: 10, L2: 20, L3: 30 };
+
+  const teams = DATA.teams.map(raw => {
+    const t = DATA.kind === 'tba' ? fromTba(raw) : { ...raw };
+    const pts = String(t.match_points || '').split(';').filter(s => s.trim() !== '').map(Number);
+    const out = {
+      ...t,
+      team_number: Number(t.team_number),
+      auto_fuel_avg: num(t.auto_fuel_avg),
+      teleop_fuel_avg: num(t.teleop_fuel_avg),
+      auto_climb_pct: num(t.auto_climb_pct),
+      auto_climb_pts: num(t.auto_climb_pts),
+      endgame_climb_pts: num(t.endgame_climb_pts),
+      climb_success_pct: num(t.climb_success_pct),
+      driver_rating: num(t.driver_rating),
+      defense_rating: num(t.defense_rating),
+      breakdowns: num(t.breakdowns),
+      fuel_capacity: num(t.fuel_capacity),
+      event_rank: num(t.event_rank),
+      ranking_score: num(t.ranking_score),
+      exp_pts: num(t.exp_pts),
+      prev_pct: num(t.prev_pct),
+      prev_z: num(t.prev_z),
+      match_pts: pts,
+      avg_pts: pts.length ? avg(pts) : null,
+      // Trend: last 4 matches vs. the matches before them.
+      trend: pts.length >= 6 ? avg(pts.slice(-4)) - avg(pts.slice(0, -4)) : 0,
+      worst: pts.length ? Math.min(...pts) : null,
+      best: pts.length ? Math.max(...pts) : null,
+    };
+    if (out.exp_pts === null && DATA.kind === 'sample') {
+      out.exp_pts = (out.auto_fuel_avg || 0) + (out.teleop_fuel_avg || 0) + ((out.auto_climb_pct || 0) / 100) * 15
+                  + (CLIMB_POINTS[out.max_climb] || 0) * ((out.climb_success_pct || 0) / 100);
+    }
+    out.endgame_climb_exp = out.max_climb ? (CLIMB_POINTS[out.max_climb] || 0) * (out.climb_success_pct || 0) / 100 : null;
+    return out;
+  });
+  const N = teams.length;
+  const fmt1 = v => v == null ? '—' : v.toFixed(1);
+
+  function trendText(t) {
+    const steadyBand = Math.max(5, (t.exp_pts || 0) * 0.1);
+    if (!t.match_pts.length) return { text: '—', cls: '' };
+    if (Math.abs(t.trend) < steadyBand) return { text: '→ Steady', cls: '' };
+    const n = Math.round(Math.abs(t.trend));
+    return t.trend > 0 ? { text: '↑ +' + n + ' pts', cls: 'up' } : { text: '↓ −' + n + ' pts', cls: 'down' };
+  }
+  function climbText(t) {
+    if (t.max_climb) return t.max_climb === 'None' ? 'None' : t.max_climb + ' (' + t.climb_success_pct + '%)';
+    if (t.endgame_climb_pts != null) return t.endgame_climb_pts.toFixed(1) + ' pts';
+    return '—';
+  }
+  const wab = t => t.worst == null ? '—' : t.worst + ' / ' + Math.round(t.avg_pts) + ' / ' + t.best;
+
+  // ---------- Saved state (survives a page refresh) ----------
+  const LIST_ID = teams.map(t => t.team_number).join(',');
+  const STORE_KEY = 'robot-matchup-votes:' + LIST_ID;
+  const SETUP_KEY = 'robot-matchup-setup:' + LIST_ID;
+  let votes = []; // each: { a: index, b: index, result: 'a' | 'b' | 'tie', time }
+  try { votes = JSON.parse(store.get(STORE_KEY) || '[]'); } catch (e) { votes = []; }
+  function save() { store.set(STORE_KEY, JSON.stringify(votes)); }
+
+  let setup = {
+    dnp: {},          // { "teamNumber": "reason" }
+    ownTeam: Number(SETTINGS.ownTeam) || 341,
+    started: false,
+    blind: false,
+    usePrior: true,   // start the ranking from the stats
+    draft: {},        // { "teamNumber": "taken" | "ours" }
+    focus: {},        // { "teamNumber": true }: if 2+ teams are here, voting only uses these teams
+    clickMode: 'dnp', // what clicking a team on Setup does: 'dnp' or 'focus'
+    rankFocusOnly: false,
+    showTiers: false, // tiers are optional (off by default)
+    boardHideTaken: false,
+    boardFocusOnly: false,
+  };
+  try { Object.assign(setup, JSON.parse(store.get(SETUP_KEY) || '{}')); } catch (e) {}
+  function saveSetup() { store.set(SETUP_KEY, JSON.stringify(setup)); }
+
+  const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, String(k));
+  const isDnp = n => has(setup.dnp, n);
+  const isOwn = n => setup.ownTeam !== null && n === setup.ownTeam;
+  // A team is "out" of voting only if it's on the Do Not Pick list. (We DO vote on our own robot.)
+  const isOut = i => isDnp(teams[i].team_number) && !isOwn(teams[i].team_number);
+  const activeIdx = () => teams.map((t, i) => i).filter(i => !isOut(i));
+  // Focus group: when at least 2 (non-Do-Not-Pick) teams are in it, voting only shows those teams.
+  const isFocus = n => has(setup.focus, n);
+  const focusIdx = () => activeIdx().filter(i => isFocus(teams[i].team_number));
+  const focusOn = () => focusIdx().length >= 2;
+  const votePool = () => focusOn() ? focusIdx() : activeIdx();
+  const inPool = i => votePool().includes(i);
+
+  // ---------- Starting point from the stats ----------
+  // Turns each team's estimated points into a starting rating: average team = 1500,
+  // one "standard deviation" better than average = +250, counted like 2 pretend votes.
+  // A team with only LAST season's standing (e.g. week 1) gets a lighter push (60%, counted like
+  // 1 pretend vote), because last season was a different game. Teams with nothing start at 1500.
+  const PRIOR_GAMES = 2, PREV_SEASON_GAMES = 1, PREV_SEASON_SHRINK = 0.6;
+  function priorInfo() {
+    const r = new Array(N).fill(1500), g = new Array(N).fill(1);
+    if (!setup.usePrior) return { r, g };
+    const vals = teams.map(t => t.exp_pts).filter(v => v != null);
+    const mean = vals.length ? avg(vals) : 0;
+    const sd = vals.length > 1 ? (Math.sqrt(avg(vals.map(v => (v - mean) ** 2))) || 1) : 1;
+    const clamp = x => Math.max(-600, Math.min(600, x));
+    teams.forEach((t, i) => {
+      if (t.exp_pts != null && vals.length > 1) { r[i] = 1500 + clamp(250 * (t.exp_pts - mean) / sd); g[i] = PRIOR_GAMES; }
+      else if (t.prev_z != null) { r[i] = 1500 + clamp(250 * PREV_SEASON_SHRINK * t.prev_z); g[i] = PREV_SEASON_GAMES; }
+    });
+    return { r, g };
+  }
+  const priorOn = () => setup.usePrior && teams.some(t => t.exp_pts != null || t.prev_z != null);
+
+  // ---------- Bradley-Terry ratings ----------
+  // Looks at ALL votes together and finds each team's strength.
+  // Each team also gets a couple of pretend games against an "average" team, set so that with
+  // no votes it sits exactly at its starting rating (1500 if "start from stats" is off).
+  function computeRatings() {
+    const { r: start, g: g0 } = priorInfo(); // starting rating and its weight, per team
+    const s0 = start.map(r => Math.pow(10, (r - 1500) / 400));
+    const p = s0.slice();
+    const wins = s0.map((s, i) => g0[i] * s / (s + 1));
+    const games = new Array(N).fill(0);
+    const record = teams.map(() => ({ w: 0, l: 0, t: 0 }));
+    for (const v of votes) {
+      games[v.a]++; games[v.b]++;
+      if (v.result === 'a') { wins[v.a] += 1; record[v.a].w++; record[v.b].l++; }
+      else if (v.result === 'b') { wins[v.b] += 1; record[v.b].w++; record[v.a].l++; }
+      else { wins[v.a] += 0.5; wins[v.b] += 0.5; record[v.a].t++; record[v.b].t++; }
+    }
+    for (let iter = 0; iter < 400; iter++) {
+      const denom = p.map((pi, i) => g0[i] / (pi + 1));
+      for (const v of votes) {
+        const s = 1 / (p[v.a] + p[v.b]);
+        denom[v.a] += s; denom[v.b] += s;
+      }
+      let change = 0;
+      for (let i = 0; i < N; i++) {
+        const next = wins[i] / denom[i];
+        change = Math.max(change, Math.abs(next - p[i]) / p[i]);
+        p[i] = next;
+      }
+      if (change < 1e-9) break;
+    }
+    // Show as Elo-style points: 1500 = average, +400 = 10x more likely to win.
+    return { rating: p.map(x => 1500 + 400 * Math.log10(x)), games, record };
+  }
+
+  // Ranked list of teams (optionally only some of them), best first.
+  function rankedList(pool) {
+    const { rating, games, record } = computeRatings();
+    return (pool || activeIdx()).map(i => ({ i, t: teams[i], rating: rating[i], games: games[i], rec: record[i] }))
+      .sort((x, y) => y.rating - x.rating || (y.t.exp_pts || 0) - (x.t.exp_pts || 0));
+  }
+
+  // ---------- "Is it fully sorted?" ----------
+  // Looks at each pair of NEIGHBORS in the list (#1 vs #2, #2 vs #3, ...). A pair is "settled" when
+  // the team's own votes back up that order:
+  //  - they were voted on directly and the higher one won (or it was a tie), or they've been voted on twice, or
+  //  - there's a chain of votes proving it (A beat C, C beat B, so A is above B) and no chain the other way.
+  // The list is fully sorted when every neighbor pair is settled.
+  function sortStatus(list) {
+    const beats = new Map(); // winner index -> Set of loser indexes (a tie counts both ways)
+    const direct = {};       // "i-j" -> { [i]: wins, [j]: wins, tie: n }
+    const addEdge = (w, l) => { if (!beats.has(w)) beats.set(w, new Set()); beats.get(w).add(l); };
+    for (const v of votes) {
+      const k = pairKey(v.a, v.b);
+      const d = direct[k] || (direct[k] = { tie: 0 });
+      if (v.result === 'tie') { d.tie++; addEdge(v.a, v.b); addEdge(v.b, v.a); }
+      else { const w = v.result === 'a' ? v.a : v.b, l = w === v.a ? v.b : v.a; d[w] = (d[w] || 0) + 1; addEdge(w, l); }
+    }
+    function reaches(from, to) {
+      const seen = new Set([from]); const queue = [from];
+      while (queue.length) {
+        const x = queue.shift();
+        for (const y of (beats.get(x) || [])) {
+          if (y === to) return true;
+          if (!seen.has(y)) { seen.add(y); queue.push(y); }
+        }
+      }
+      return false;
+    }
+    const settled = [];
+    for (let k = 0; k < list.length - 1; k++) {
+      const hi = list[k].i, lo = list[k + 1].i;
+      const d = direct[pairKey(hi, lo)];
+      if (d) {
+        const wh = d[hi] || 0, wl = d[lo] || 0, n = wh + wl + d.tie;
+        settled.push(wh + d.tie / 2 >= wl || n >= 2);
+      } else {
+        settled.push(reaches(hi, lo) && !reaches(lo, hi));
+      }
+    }
+    const done = settled.filter(Boolean).length;
+    return { settled, done, total: settled.length, fully: settled.length > 0 && done === settled.length };
+  }
+
+  function renderMeter(elm, list) {
+    const st = sortStatus(list);
+    elm.replaceChildren();
+    if (st.total === 0) return st;
+    const pct = Math.round(100 * st.done / st.total);
+    const bar = el('span', { class: 'bar' }, [el('div')]);
+    bar.firstChild.style.width = pct + '%';
+    elm.appendChild(bar);
+    // Estimate from testing: each unsettled spot takes about log2(number of teams) votes to settle
+    // (16 teams ≈ 60 votes, 24 teams ≈ 95, 66 teams ≈ 370 from scratch).
+    const factor = Math.max(1.5, Math.log2(list.length) - 0.3);
+    const left = Math.max(1, Math.round((st.total - st.done) * factor / 5) * 5);
+    const tip = !st.fully && list.length > 30 && !focusOn() ? ' · Tip: a ★ Focus group (Setup) finishes much faster' : '';
+    elm.appendChild(document.createTextNode(st.fully
+      ? '✓ Fully sorted! Every neighbor in the list is backed by your votes.'
+      : 'Sorting: ' + st.done + ' of ' + st.total + ' spots settled · roughly ' + left + ' more votes' + tip));
+    elm.classList.toggle('done', st.fully);
+    return st;
+  }
+
+  // ---------- Tiers (optional) ----------
+  // Splits the ranked list wherever there's a big jump in rating (up to 5 tiers, at least 2 teams each).
+  function tiersFor(list) {
+    const enough = setup.showTiers && list.length > 0 && (priorOn() || votes.length >= list.length * 1.5);
+    if (!enough) return { tiers: list.map(() => 1), enough: false };
+    const gaps = [];
+    for (let k = 0; k < list.length - 1; k++) gaps.push({ k, g: list[k].rating - list[k + 1].rating });
+    // A "big jump" = at least twice the typical (median) gap between neighbors.
+    const sortedGaps = gaps.map(x => x.g).sort((a, b) => a - b);
+    const typical = sortedGaps[Math.floor(sortedGaps.length / 2)] || 0;
+    const breaks = new Set();
+    for (const x of gaps.filter(x => x.g >= Math.max(15, 2 * typical)).sort((a, b) => b.g - a.g)) {
+      if (breaks.size >= 4) break;
+      if (x.k < 1 || x.k > list.length - 3) continue;
+      if ([...breaks].some(b => Math.abs(b - x.k) < 2)) continue;
+      breaks.add(x.k);
+    }
+    let tier = 1;
+    const tiers = list.map((r, k) => { const mine = tier; if (breaks.has(k)) tier++; return mine; });
+    return { tiers, enough: true };
+  }
+
+  // ---------- Choosing the next two robots ----------
+  // Asks about the highest neighbor pair in the list that isn't settled yet, so the TOP of the
+  // list gets sorted first. Once everything is sorted, it keeps double-checking close neighbors.
+  let current = null;      // { a, b }
+  let lastPairKey = '';
+  const pairKey = (i, j) => (i < j ? i + '-' + j : j + '-' + i);
+
+  function choosePair() {
+    const list = rankedList(votePool());
+    if (list.length < 2) return null;
+    const st = sortStatus(list);
+    const options = [];
+    for (let k = 0; k < st.settled.length; k++) {
+      if (!st.settled[k]) options.push([list[k].i, list[k + 1].i]);
+    }
+    if (!options.length) {
+      // Fully sorted: re-check the closest neighbors that have the fewest votes.
+      const pc = {};
+      for (const v of votes) { const k = pairKey(v.a, v.b); pc[k] = (pc[k] || 0) + 1; }
+      for (let k = 0; k < list.length - 1; k++) {
+        options.push({ pair: [list[k].i, list[k + 1].i], cost: (pc[pairKey(list[k].i, list[k + 1].i)] || 0) * 100 + (list[k].rating - list[k + 1].rating) });
+      }
+      options.sort((x, y) => x.cost - y.cost);
+      for (let k = 0; k < options.length; k++) options[k] = options[k].pair;
+    }
+    let pick = options.find(p => pairKey(p[0], p[1]) !== lastPairKey) || options[0];
+    return Math.random() < 0.5 ? { a: pick[0], b: pick[1] } : { a: pick[1], b: pick[0] };
+  }
+
+  // ---------- Small helpers ----------
+  function el(tag, attrs, children) {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      if (k === 'class') e.className = attrs[k]; else if (k === 'text') e.textContent = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    }
+    (children || []).forEach(c => e.appendChild(c));
+    return e;
+  }
+  const label = (side, t) => setup.blind ? (side === 'a' ? 'Robot A' : 'Robot B') : String(t.team_number);
+  function setStatus(msg) { $('status').textContent = msg; }
+  function photoBox(t, fallbackText) {
+    const box = el('div', { class: 'photo' });
+    if (t.photo_url && !setup.blind) {
+      const img = el('img', { src: t.photo_url, alt: 'Robot ' + t.team_number });
+      img.addEventListener('error', () => { box.replaceChildren(document.createTextNode(fallbackText)); });
+      box.appendChild(img);
+    } else {
+      box.textContent = fallbackText;
+    }
+    return box;
+  }
+
+  // ---------- Vote screen ----------
+  // Rows whose value is missing for both robots are hidden (e.g. TBA data has no pit scouting).
+  const STATS = [
+    { section: 'Scoring' },
+    { label: IS_REAL ? 'Points added (OPR)' : 'Expected points', get: t => t.exp_pts, show: v => v.toFixed(1), better: 'high' },
+    { label: IS_REAL ? 'Auto fuel (est.)' : 'Auto fuel (avg)', get: t => t.auto_fuel_avg, show: v => v.toFixed(1), better: 'high' },
+    { label: IS_REAL ? 'Teleop fuel (est.)' : 'Teleop fuel (avg)', get: t => t.teleop_fuel_avg, show: v => v.toFixed(1), better: 'high' },
+    { label: 'Auto climb', get: t => t.auto_climb_pct, show: v => v + '%', better: 'high' },
+    { label: 'Auto climb pts', get: t => t.auto_climb_pts, show: v => v.toFixed(1), better: 'high' },
+    { label: 'Endgame climb', get: t => t.endgame_climb_exp, show: (v, t) => climbText(t), better: 'high' },
+    { label: 'Endgame climb pts', get: t => t.endgame_climb_pts, show: v => v.toFixed(1), better: 'high' },
+    { section: 'Event results' },
+    { label: 'Stats are from', get: t => t.baseline_from,
+      show: (v, t) => v + (t.baseline_season && DATA.year && t.baseline_season < DATA.year ? ' (last season)' : ' (last event)') },
+    { label: 'Last season', get: t => t.prev_pct, show: v => 'better than ' + v + '% there', better: 'high' },
+    { label: 'Qual rank', get: t => t.event_rank, show: v => '#' + v, better: 'low' },
+    { label: 'Record (W-L-T)', get: t => t.record || null, show: v => v },
+    { label: 'Ranking score', get: t => t.ranking_score, show: v => v.toFixed(2), better: 'high' },
+    { section: 'Match history' },
+    { label: 'Trend (last 4)', get: t => t.match_pts.length ? t.trend : null, show: (v, t) => trendText(t).text, better: 'high', cls: t => trendText(t).cls },
+    { label: IS_REAL ? 'Alliance low/avg/high' : 'Pts low/avg/high', get: t => t.avg_pts, show: (v, t) => wab(t), better: 'high' },
+    { section: 'Reliability & driving' },
+    { label: 'Breakdowns', get: t => t.breakdowns, show: v => String(v), better: 'low' },
+    { label: 'Driver rating', get: t => t.driver_rating, show: v => v + ' / 5', better: 'high' },
+    { label: 'Defense rating', get: t => t.defense_rating, show: v => v + ' / 5', better: 'high' },
+    { section: 'Robot (pit scouting)' },
+    { label: 'Drivetrain', get: t => t.drivetrain, show: v => v },
+    { label: 'Fits under trench', get: t => t.fits_under_trench, show: v => v },
+    { label: 'Crosses bump', get: t => t.crosses_bump, show: v => v },
+    { label: 'Fuel capacity', get: t => t.fuel_capacity, show: v => String(v), better: 'high' },
+  ];
+  // Group the rows under their section headings.
+  const STAT_GROUPS = [];
+  STATS.forEach(s => { if (s.section) STAT_GROUPS.push({ title: s.section, rows: [] }); else STAT_GROUPS[STAT_GROUPS.length - 1].rows.push(s); });
+
+  function renderCard(container, t, other, side) {
+    container.replaceChildren();
+    container.classList.toggle('us', isOwn(t.team_number) && !setup.blind);
+    const name = label(side, t);
+    const badges = el('div', { class: 'badges' });
+    if (isOwn(t.team_number) && !setup.blind) badges.appendChild(el('span', { class: 'badge-us', text: 'US' }));
+    if (t.primary_role) badges.appendChild(el('span', { class: 'role', text: 'Role: ' + t.primary_role }));
+    container.appendChild(el('div', { class: 'card-top' }, [
+      photoBox(t, setup.blind ? (side === 'a' ? 'A' : 'B') : String(t.team_number)),
+      el('div', null, [
+        el('div', { class: 'team-num', text: name }),
+        el('div', { class: 'team-name', text: setup.blind ? 'Team hidden (blind mode)' : t.team_name }),
+        badges,
+      ]),
+    ]));
+
+    const cols = el('div', { class: 'stat-cols' });
+    for (const g of STAT_GROUPS) {
+      const rows = g.rows.filter(s => s.get(t) != null || s.get(other) != null);
+      if (!rows.length) continue;
+      const sec = el('div', { class: 'stat-sec' }, [el('h4', { text: g.title })]);
+      for (const s of rows) {
+        const mine = s.get(t), theirs = s.get(other);
+        const val = el('span', { text: mine == null ? '—' : s.show(mine, t) });
+        if (s.cls && s.cls(t)) val.className = s.cls(t);
+        const better = s.better && mine != null && theirs != null && mine !== theirs &&
+          ((s.better === 'high' && mine > theirs) || (s.better === 'low' && mine < theirs));
+        sec.appendChild(el('div', { class: 'stat-row' + (better ? ' better' : '') }, [el('span', { text: s.label }), val]));
+      }
+      cols.appendChild(sec);
+    }
+    container.appendChild(cols);
+    container.appendChild(el('div', { class: 'notes', text: IS_REAL && !t.scout_notes
+      ? 'Scout notes: none yet (TBA data has no scouting notes)'
+      : 'Scout notes: ' + (t.scout_notes || '—') }));
+
+    const btn = el('button', { class: 'pick primary', text: side === 'a' ? '← Pick ' + name : 'Pick ' + name + ' →' });
+    btn.addEventListener('click', () => vote(side));
+    container.appendChild(btn);
+  }
+
+  function undoLabel() {
+    const last = votes[votes.length - 1];
+    if (!last) return 'Undo last vote';
+    if (setup.blind) return 'Undo last vote';
+    const A = teams[last.a].team_number, B = teams[last.b].team_number;
+    if (last.result === 'tie') return 'Undo: tie ' + A + ' / ' + B;
+    return 'Undo: ' + (last.result === 'a' ? A + ' over ' + B : B + ' over ' + A);
+  }
+
+  function renderVote() {
+    $('voteCount').textContent = votes.length;
+    $('btnBlind').textContent = 'Blind mode: ' + (setup.blind ? 'On' : 'Off');
+    $('btnBlind').classList.toggle('blind-on', setup.blind);
+    $('btnUndo').textContent = undoLabel();
+    $('btnUndo').disabled = votes.length === 0;
+    renderMeter($('voteMeter'), rankedList(votePool()));
+    if (!current) {
+      $('cardLeft').textContent = 'Fewer than 2 teams left to vote on. Check the Setup tab.';
+      $('cardRight').textContent = '';
+    } else {
+      const A = teams[current.a], B = teams[current.b];
+      renderCard($('cardLeft'), A, B, 'a');
+      renderCard($('cardRight'), B, A, 'b');
+    }
+  }
+
+  function nextPair() {
+    current = choosePair();
+    if (current) lastPairKey = pairKey(current.a, current.b);
+    renderVote();
+  }
+
+  function vote(result) {
+    if (!current) return;
+    votes.push({ a: current.a, b: current.b, result, time: Date.now() });
+    save();
+    const A = label('a', teams[current.a]), B = label('b', teams[current.b]);
+    setStatus(result === 'tie' ? 'Saved: tie between ' + A + ' and ' + B
+                               : 'Saved: ' + (result === 'a' ? A + ' over ' + B : B + ' over ' + A));
+    const flashId = result === 'a' ? 'cardLeft' : result === 'b' ? 'cardRight' : null;
+    if (flashId) {
+      $(flashId).classList.add('flash');
+      setTimeout(() => { $(flashId).classList.remove('flash'); nextPair(); }, 250);
+    } else {
+      nextPair();
+    }
+  }
+
+  function undo() {
+    const last = votes.pop();
+    if (!last) { setStatus('Nothing to undo.'); return; }
+    save();
+    if (isOut(last.a) || isOut(last.b)) {
+      setStatus('Undid the last vote (one of those teams is now on Do Not Pick).');
+      nextPair();
+    } else {
+      current = { a: last.a, b: last.b };
+      lastPairKey = pairKey(last.a, last.b);
+      setStatus('Undid the last vote. Here is that matchup again.');
+      renderVote();
+    }
+  }
+
+  function toggleBlind() {
+    setup.blind = !setup.blind;
+    saveSetup();
+    setStatus(setup.blind ? 'Blind mode on: team numbers, names and photos are hidden.' : 'Blind mode off.');
+    renderVote();
+  }
+
+  // ---------- Rankings screen ----------
+  const dnpTeams = () => teams.filter(t => isDnp(t.team_number) && !isOwn(t.team_number));
+  function infoText(t) {
+    if (t.primary_role) return t.primary_role;
+    if (t.event_rank != null) return 'Qual #' + t.event_rank;
+    if (t.baseline_from) return 'from ' + t.baseline_from + (t.prev_pct != null ? ' (last season)' : '');
+    return t.exp_pts == null ? 'no stats yet' : '—';
+  }
+  function teamCell(t) {
+    const kids = [];
+    if (isFocus(t.team_number) && focusOn()) kids.push(el('span', { class: 'focus-star', text: '★ ' }));
+    kids.push(document.createTextNode(t.team_number + '  ' + t.team_name + ' '));
+    if (isOwn(t.team_number)) kids.push(el('span', { class: 'badge-us', text: 'US' }));
+    return el('td', { class: 'team-cell' }, kids);
+  }
+
+  function renderRank() {
+    $('focusFilterWrap').classList.toggle('hidden', !focusOn());
+    $('rankFocusOnly').checked = !!setup.rankFocusOnly;
+    $('showTiers').checked = !!setup.showTiers;
+    const pool = focusOn() && setup.rankFocusOnly ? focusIdx() : activeIdx();
+    const list = rankedList(pool);
+    const st = renderMeter($('rankMeter'), list);
+    const { tiers, enough } = tiersFor(list);
+    $('rankVotes').textContent = votes.length;
+    $('rankFootnote').textContent = (priorOn()
+      ? 'Ratings start from the stats (est. points), and each vote moves them. '
+      : 'Rating starts at 1500 for everyone. ')
+      + 'A red "?" means that team\'s order with a neighbor isn\'t backed by votes yet. Grey rows have fewer than 3 votes. '
+      + 'Trend compares the last 4 matches to the earlier ones.'
+      + (setup.showTiers && !enough ? ' Tiers will show up after about ' + Math.ceil(list.length * 1.5) + ' votes.' : '');
+    const body = $('rankBody');
+    body.replaceChildren();
+    list.forEach((r, idx) => {
+      if (enough && (idx === 0 || tiers[idx] !== tiers[idx - 1])) {
+        body.appendChild(el('tr', { class: 'tier' }, [el('td', { colspan: '10', text: 'Tier ' + tiers[idx] })]));
+      }
+      const tr = trendText(r.t);
+      const unsure = (idx > 0 && !st.settled[idx - 1]) || (idx < st.settled.length && !st.settled[idx]);
+      const rankCell = el('td', { class: 'num' }, [document.createTextNode(String(idx + 1))]);
+      if (unsure) rankCell.appendChild(el('span', { class: 'unsure', text: '?', title: 'Order with a neighbor not settled yet' }));
+      const cls = [r.games < 3 ? 'low-conf' : '', isOwn(r.t.team_number) ? 'us' : ''].join(' ').trim();
+      body.appendChild(el('tr', cls ? { class: cls } : null, [
+        rankCell,
+        teamCell(r.t),
+        el('td', { class: 'num', text: Math.round(r.rating).toString() }),
+        el('td', { class: 'num', text: String(r.games) }),
+        el('td', { class: 'num', text: r.rec.w + '-' + r.rec.l + '-' + r.rec.t }),
+        el('td', { class: 'num', text: fmt1(r.t.exp_pts) }),
+        el('td', { class: tr.cls, text: tr.text }),
+        el('td', { class: 'num', text: wab(r.t) }),
+        el('td', { text: climbText(r.t) }),
+        el('td', { text: infoText(r.t) }),
+      ]));
+    });
+
+    const dnp = dnpTeams();
+    $('dnpRankWrap').classList.toggle('hidden', dnp.length === 0);
+    const dBody = $('dnpRankBody');
+    dBody.replaceChildren();
+    dnp.forEach(t => dBody.appendChild(el('tr', null, [
+      el('td', { text: t.team_number + '  ' + t.team_name }),
+      el('td', { text: setup.dnp[String(t.team_number)] || '—' }),
+    ])));
+  }
+
+  function downloadCsv() {
+    const list = rankedList();
+    const { tiers, enough } = tiersFor(list);
+    const head = ['rank'].concat(enough ? ['tier'] : []).concat(['team_number', 'team_name', 'rating', 'votes', 'wins', 'losses', 'ties',
+                   'est_points', 'trend', 'worst_match', 'avg_match', 'best_match', 'dnp_reason']);
+    const rows = [head];
+    const n0 = v => v == null ? '' : v;
+    list.forEach((r, i) => rows.push([i + 1].concat(enough ? [tiers[i]] : []).concat([r.t.team_number, r.t.team_name, Math.round(r.rating),
+      r.games, r.rec.w, r.rec.l, r.rec.t, n0(r.t.exp_pts != null ? r.t.exp_pts.toFixed(1) : null), Math.round(r.t.trend),
+      n0(r.t.worst), n0(r.t.avg_pts != null ? Math.round(r.t.avg_pts) : null), n0(r.t.best), ''])));
+    dnpTeams().forEach(t => rows.push(['DO NOT PICK'].concat(enough ? [''] : []).concat([t.team_number, t.team_name, '', '', '', '', '',
+      n0(t.exp_pts != null ? t.exp_pts.toFixed(1) : null), Math.round(t.trend), n0(t.worst),
+      n0(t.avg_pts != null ? Math.round(t.avg_pts) : null), n0(t.best), setup.dnp[String(t.team_number)] || ''])));
+    const csv = rows.map(row => row.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: 'picklist-ranking.csv' });
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  function resetAll() {
+    if (!confirm('Clear all ' + votes.length + ' votes? This cannot be undone.')) return;
+    votes = []; save();
+    renderRank(); nextPair(); setStatus('All votes cleared.');
+  }
+
+  // ---------- Pick Board screen ----------
+  // One big table with every stat; click a header to sort. Columns with no data are hidden.
+  const BOARD_COLS = [
+    { key: 'rank', label: '#', num: true, get: r => r.pos },
+    { key: 'team', label: 'Team', get: r => r.t.team_number, cell: r => teamCell(r.t) },
+    { key: 'rating', label: 'Rating', num: true, get: r => Math.round(r.rating), better: 'high' },
+    { key: 'votes', label: 'Votes', num: true, get: r => r.games },
+    { key: 'exp', label: IS_REAL ? 'OPR' : 'Exp. pts', num: true, get: r => r.t.exp_pts, show: fmt1, better: 'high' },
+    { key: 'auto', label: 'Auto fuel', num: true, get: r => r.t.auto_fuel_avg, show: fmt1, better: 'high' },
+    { key: 'teleop', label: 'Teleop fuel', num: true, get: r => r.t.teleop_fuel_avg, show: fmt1, better: 'high' },
+    { key: 'aclimbp', label: 'Auto climb %', num: true, get: r => r.t.auto_climb_pct, show: v => v + '%', better: 'high' },
+    { key: 'aclimb', label: 'Auto climb pts', num: true, get: r => r.t.auto_climb_pts, show: fmt1, better: 'high' },
+    { key: 'eclimbx', label: 'Endgame climb', get: r => r.t.endgame_climb_exp, show: (v, r) => climbText(r.t), better: 'high' },
+    { key: 'eclimb', label: 'Endgame climb pts', num: true, get: r => r.t.endgame_climb_pts, show: fmt1, better: 'high' },
+    { key: 'prev', label: 'Last season %', num: true, get: r => r.t.prev_pct, show: v => v + '%', better: 'high' },
+    { key: 'qrank', label: 'Qual rank', num: true, get: r => r.t.event_rank, better: 'low' },
+    { key: 'record', label: 'Record', get: r => r.t.record || null },
+    { key: 'rs', label: 'Rank score', num: true, get: r => r.t.ranking_score, show: v => v.toFixed(2), better: 'high' },
+    { key: 'trend', label: 'Trend', get: r => r.t.match_pts.length ? r.t.trend : null, show: (v, r) => trendText(r.t).text, better: 'high' },
+    { key: 'worst', label: IS_REAL ? 'Worst all.' : 'Worst', num: true, get: r => r.t.worst, better: 'high' },
+    { key: 'avg', label: IS_REAL ? 'Avg all.' : 'Avg', num: true, get: r => r.t.avg_pts, show: v => String(Math.round(v)), better: 'high' },
+    { key: 'best', label: IS_REAL ? 'Best all.' : 'Best', num: true, get: r => r.t.best, better: 'high' },
+    { key: 'brk', label: 'Breakdowns', num: true, get: r => r.t.breakdowns, better: 'low' },
+    { key: 'drv', label: 'Driver', num: true, get: r => r.t.driver_rating, show: v => v + '/5', better: 'high' },
+    { key: 'def', label: 'Defense', num: true, get: r => r.t.defense_rating, show: v => v + '/5', better: 'high' },
+    { key: 'dt', label: 'Drivetrain', get: r => r.t.drivetrain || null },
+    { key: 'cap', label: 'Capacity', num: true, get: r => r.t.fuel_capacity, better: 'high' },
+    { key: 'notes', label: 'Notes', get: r => r.t.scout_notes || null, notes: true },
+  ];
+  let boardSort = { key: 'rank', dir: 1 };
+  const compareSel = new Set(); // team numbers ticked for side-by-side compare
+
+  function setDraft(key, state) {
+    if (setup.draft[key] === state) delete setup.draft[key]; else setup.draft[key] = state;
+    saveSetup();
+  }
+
+  function renderBoard() {
+    $('boardHideTaken').checked = !!setup.boardHideTaken;
+    $('boardFocusWrap').classList.toggle('hidden', !focusOn());
+    $('boardFocusOnly').checked = !!setup.boardFocusOnly;
+    const all = rankedList().map((r, k) => ({ ...r, pos: k + 1 }));
+    let rows = all.filter(r => !(setup.boardHideTaken && setup.draft[String(r.t.team_number)] === 'taken'))
+                  .filter(r => !(focusOn() && setup.boardFocusOnly) || isFocus(r.t.team_number));
+    const cols = BOARD_COLS.filter(c => c.key === 'rank' || c.key === 'team' || all.some(r => c.get(r) != null));
+    const col = cols.find(c => c.key === boardSort.key) || cols[0];
+    rows = rows.slice().sort((x, y) => {
+      const a = col.get(x), b = col.get(y);
+      if (a == null && b == null) return x.pos - y.pos;
+      if (a == null) return 1; if (b == null) return -1;
+      return (a < b ? -1 : a > b ? 1 : x.pos - y.pos) * boardSort.dir;
+    });
+    // Best value per column (among teams still available)
+    const bestOf = {};
+    cols.forEach(c => {
+      if (!c.better) return;
+      const vals = all.filter(r => !setup.draft[String(r.t.team_number)]).map(c.get).filter(v => v != null && typeof v === 'number');
+      if (vals.length) bestOf[c.key] = c.better === 'high' ? Math.max(...vals) : Math.min(...vals);
+    });
+
+    const head = $('boardHead');
+    head.replaceChildren(el('tr', null, [el('th', { text: 'Compare' })].concat(cols.map(c => {
+      const th = el('th', { class: 'sortable' + (c.num ? ' num' : '') + (c.key === boardSort.key ? ' sorted' : ''),
+                            text: c.label + (c.key === boardSort.key ? (boardSort.dir === 1 ? ' ▲' : ' ▼') : '') });
+      th.addEventListener('click', () => {
+        if (boardSort.key === c.key) boardSort.dir *= -1;
+        else boardSort = { key: c.key, dir: c.better === 'high' ? -1 : 1 };
+        renderBoard();
+      });
+      return th;
+    })).concat([el('th', { text: 'Status' })])));
+
+    const body = $('boardBody');
+    body.replaceChildren();
+    rows.forEach(r => {
+      const key = String(r.t.team_number);
+      const state = setup.draft[key];
+      const cb = el('input', { type: 'checkbox' });
+      cb.checked = compareSel.has(r.t.team_number);
+      cb.addEventListener('change', () => {
+        if (cb.checked) { if (compareSel.size >= 3) { cb.checked = false; return; } compareSel.add(r.t.team_number); }
+        else compareSel.delete(r.t.team_number);
+        renderCompare();
+      });
+      const cells = [el('td', null, [cb])];
+      cols.forEach(c => {
+        if (c.cell) { cells.push(c.cell(r)); return; }
+        const v = c.get(r);
+        const td = el('td', { class: (c.num ? 'num' : '') + (c.notes ? ' notes-cell' : ''),
+                              text: v == null ? '—' : (c.show ? c.show(v, r) : String(v)) });
+        if (c.key === 'trend') td.className = trendText(r.t).cls;
+        if (v != null && bestOf[c.key] === v && !state) td.classList.add('best-val');
+        cells.push(td);
+      });
+      const status = el('td');
+      if (isOwn(r.t.team_number)) status.appendChild(el('span', { class: 'badge-us', text: 'US' }));
+      else {
+        const tk = el('button', { class: 'mini', text: state === 'taken' ? 'Taken ✓' : 'Taken' });
+        tk.addEventListener('click', () => { setDraft(key, 'taken'); renderBoard(); });
+        const ou = el('button', { class: 'mini', text: state === 'ours' ? 'Ours ✓' : 'Ours' });
+        ou.addEventListener('click', () => { setDraft(key, 'ours'); renderBoard(); });
+        status.appendChild(tk); status.appendChild(document.createTextNode(' ')); status.appendChild(ou);
+      }
+      cells.push(status);
+      const cls = [state || '', isOwn(r.t.team_number) ? 'us' : ''].join(' ').trim();
+      body.appendChild(el('tr', cls ? { class: cls } : null, cells));
+    });
+    renderCompare();
+  }
+
+  function renderCompare() {
+    const panel = $('comparePanel');
+    panel.replaceChildren();
+    const all = rankedList().map((r, k) => ({ ...r, pos: k + 1 }));
+    const picked = all.filter(r => compareSel.has(r.t.team_number));
+    panel.classList.toggle('hidden', picked.length < 2);
+    if (picked.length < 2) return;
+    const cols = BOARD_COLS.filter(c => c.key !== 'team' && picked.some(r => c.get(r) != null));
+    const clear = el('button', { class: 'mini', text: 'Clear compare' });
+    clear.addEventListener('click', () => { compareSel.clear(); renderBoard(); });
+    panel.appendChild(el('h3', null, [document.createTextNode('Side-by-side compare  '), clear]));
+    const rows = [el('tr', null, [el('th', { text: '' })].concat(picked.map(r => {
+      const th = el('th', { class: 'num', text: r.t.team_number + ' ' + r.t.team_name });
+      return th;
+    })))];
+    cols.forEach(c => {
+      const vals = picked.map(c.get);
+      const nums = vals.filter(v => typeof v === 'number');
+      const best = c.better && nums.length > 1 ? (c.better === 'high' ? Math.max(...nums) : Math.min(...nums)) : null;
+      rows.push(el('tr', null, [el('td', { text: c.label })].concat(picked.map((r, k) => {
+        const v = vals[k];
+        const td = el('td', { class: 'num' + (c.notes ? ' notes-cell' : ''), text: v == null ? '—' : (c.show ? c.show(v, r) : String(v)) });
+        if (best !== null && v === best && nums.filter(x => x === best).length < nums.length) td.classList.add('best-val');
+        return td;
+      }))));
+    });
+    panel.appendChild(el('div', { class: 'table-wrap' }, [el('table', { class: 'rank board' }, [el('tbody', null, rows)])]));
+  }
+
+  // ---------- Live Draft screen ----------
+  function renderDraft() {
+    const list = rankedList();
+    const { tiers, enough } = tiersFor(list);
+    const available = list.filter(r => !has(setup.draft, r.t.team_number) && !isOwn(r.t.team_number));
+
+    const box = $('bestBox');
+    box.replaceChildren();
+    if (available.length) {
+      const b = available[0];
+      const tierText = enough ? ' · Tier ' + tiers[list.indexOf(b)] : '';
+      box.appendChild(el('div', null, [
+        el('div', { class: 'label', text: 'Best available' }),
+        el('div', { class: 'team', text: String(b.t.team_number) }),
+        el('div', { text: b.t.team_name + tierText + ' · ' + fmt1(b.t.exp_pts) + ' est. pts' }),
+      ]));
+      const next = available.slice(1, 3).map(r => r.t.team_number).join(', ');
+      if (next) box.appendChild(el('div', { class: 'then', text: 'Next best: ' + next }));
+    } else {
+      box.appendChild(el('div', { class: 'label', text: 'No teams left on the list' }));
+    }
+
+    const wrap = $('draftList');
+    wrap.replaceChildren();
+    list.forEach((r, idx) => {
+      if (enough && (idx === 0 || tiers[idx] !== tiers[idx - 1])) {
+        wrap.appendChild(el('div', { class: 'draft-tier', text: 'Tier ' + tiers[idx] }));
+      }
+      const key = String(r.t.team_number);
+      const children = [
+        el('span', { class: 'rk', text: String(idx + 1) }),
+        el('span', { class: 'tm' }, [el('b', { text: key }), document.createTextNode('  ' + r.t.team_name)]),
+        el('span', { class: 'info', text: fmt1(r.t.exp_pts) + ' pts · ' + trendText(r.t).text }),
+      ];
+      if (isOwn(r.t.team_number)) {
+        children.push(el('span', { class: 'badge-us', text: 'US' }));
+        wrap.appendChild(el('div', { class: 'draft-row us' }, children));
+        return;
+      }
+      const state = setup.draft[key]; // undefined | 'taken' | 'ours'
+      const ours = el('button', { text: state === 'ours' ? 'Ours ✓' : 'Ours' });
+      ours.addEventListener('click', e => { e.stopPropagation(); setDraft(key, 'ours'); renderDraft(); });
+      if (state === 'taken') children.push(el('span', { class: 'tag', text: 'Taken' }));
+      children.push(ours);
+      const row = el('div', { class: 'draft-row' + (state ? ' ' + state : '') }, children);
+      row.addEventListener('click', () => { setDraft(key, 'taken'); renderDraft(); });
+      wrap.appendChild(row);
+    });
+  }
+
+  function resetDraft() {
+    if (!confirm('Reset the draft? Every team goes back to available.')) return;
+    setup.draft = {}; saveSetup(); renderDraft();
+  }
+
+  // ---------- Setup screen ----------
+  function renderSetup() {
+    $('ownTeam').value = setup.ownTeam === null ? '' : setup.ownTeam;
+    $('usePrior').checked = !!setup.usePrior;
+    const focusMode = setup.clickMode === 'focus';
+    $('modeDnp').className = focusMode ? '' : 'on-dnp';
+    $('modeFocus').className = focusMode ? 'on-focus' : '';
+    $('modeHelp').textContent = focusMode
+      ? 'Click teams to add them to the focus group. Voting will only show focus teams.'
+      : 'Click teams to put them on the Do Not Pick list.';
+    $('focusTools').classList.toggle('hidden', !focusMode);
+
+    const grid = $('teamGrid');
+    grid.replaceChildren();
+    teams.forEach(t => {
+      const n = t.team_number;
+      const own = isOwn(n), dnp = isDnp(n) && !own, focus = isFocus(n) && !dnp;
+      const cls = [own ? 'own' : '', dnp ? 'dnp' : '', focus ? 'focus' : ''].join(' ').trim();
+      const b = el('button', cls ? { class: cls } : null, [
+        el('span', { class: 'n', text: String(n) }),
+        el('span', { class: 's', text: own ? (focus ? 'US · ★ FOCUS' : 'US') : dnp ? 'DO NOT PICK' : focus ? '★ FOCUS'
+          : (t.primary_role || (t.event_rank != null ? 'Qual rank #' + t.event_rank : '')) }),
+      ]);
+      b.addEventListener('click', () => {
+        const key = String(n);
+        if (focusMode) {
+          if (dnp) return; // a Do Not Pick team can't be in the focus group
+          if (focus) delete setup.focus[key]; else setup.focus[key] = true;
+        } else {
+          if (own) return; // we can't put ourselves on Do Not Pick
+          if (dnp) delete setup.dnp[key]; else { setup.dnp[key] = ''; delete setup.focus[key]; }
+        }
+        saveSetup(); renderSetup();
+      });
+      grid.appendChild(b);
+    });
+
+    const list = $('dnpList');
+    list.replaceChildren();
+    const dnp = dnpTeams();
+    if (dnp.length) list.appendChild(el('h3', { class: 'section-title', text: 'Do Not Pick list (' + dnp.length + ')' }));
+    dnp.forEach(t => {
+      const key = String(t.team_number);
+      const input = el('input', { class: 'field', type: 'text', maxlength: '100',
+                                  placeholder: 'Reason (optional), e.g. broke down in 4 matches' });
+      input.value = setup.dnp[key] || '';
+      input.addEventListener('input', () => { setup.dnp[key] = input.value; saveSetup(); });
+      const remove = el('button', { text: 'Remove' });
+      remove.addEventListener('click', () => { delete setup.dnp[key]; saveSetup(); renderSetup(); });
+      list.appendChild(el('div', { class: 'dnp-row' }, [
+        el('strong', { text: key }), el('span', { class: 'low-conf', text: t.team_name }), input, remove,
+      ]));
+    });
+    const nFocus = focusIdx().length;
+    $('setupCount').textContent = focusOn()
+      ? 'Focus group on: only these ' + nFocus + ' teams will be voted on'
+      : activeIdx().length + ' teams will be voted on'
+        + (nFocus === 1 ? ' (pick at least 2 focus teams to use the focus group)' : '');
+  }
+
+  $('ownTeam').addEventListener('input', () => {
+    const v = parseInt($('ownTeam').value, 10);
+    setup.ownTeam = Number.isFinite(v) ? v : null;
+    saveSetup(); renderSetup();
+    $('ownTeam').focus();
+  });
+  $('usePrior').addEventListener('change', () => { setup.usePrior = $('usePrior').checked; saveSetup(); });
+  function setMode(m) { setup.clickMode = m; saveSetup(); renderSetup(); }
+  $('modeDnp').addEventListener('click', () => setMode('dnp'));
+  $('modeFocus').addEventListener('click', () => setMode('focus'));
+  $('btnClearFocus').addEventListener('click', () => { setup.focus = {}; saveSetup(); renderSetup(); });
+  document.querySelectorAll('#focusTools [data-top]').forEach(b => b.addEventListener('click', () => {
+    // Quick pick: the top N teams by current rating (stats + votes so far), skipping Do Not Pick.
+    const n = Number(b.dataset.top);
+    setup.focus = {};
+    rankedList().slice(0, n).forEach(r => { setup.focus[String(r.t.team_number)] = true; });
+    saveSetup(); renderSetup();
+  }));
+  $('rankFocusOnly').addEventListener('change', () => { setup.rankFocusOnly = $('rankFocusOnly').checked; saveSetup(); renderRank(); });
+  $('showTiers').addEventListener('change', () => { setup.showTiers = $('showTiers').checked; saveSetup(); renderRank(); });
+  $('boardHideTaken').addEventListener('change', () => { setup.boardHideTaken = $('boardHideTaken').checked; saveSetup(); renderBoard(); });
+  $('boardFocusOnly').addEventListener('change', () => { setup.boardFocusOnly = $('boardFocusOnly').checked; saveSetup(); renderBoard(); });
+
+  // ---------- Loading / updating event data from TBA ----------
+  // The key lives in js/settings.js, so nobody has to type it in.
+  const AUTO_STORE = 'robot-matchup-auto-update';
+  if (TBA_KEY) {
+    $('keyStatus').replaceChildren(el('span', { class: 'key-ok', text: '✓ Built in' }),
+      el('span', { class: 'low-conf', text: '  (set in js/settings.js)' }));
+  } else {
+    $('keyStatus').replaceChildren(el('span', { class: 'key-missing', text: 'Not set yet' }),
+      el('span', { class: 'low-conf', text: '  Add it to js/settings.js to load events. The 2026 DCMP data is already included.' }));
+    $('btnUpdate').disabled = true;
+    $('btnListEvents').disabled = true;
+  }
+  $('eventKey').value = DATA.eventKey || (dataId === '2026mrcmp' ? '2026mrcmp' : '');
+  $('autoUpdate').checked = store.get(AUTO_STORE) === '1';
+  $('autoUpdate').addEventListener('change', () => store.set(AUTO_STORE, $('autoUpdate').checked ? '1' : '0'));
+
+  function updateMsg(text, isError) {
+    $('updateStatus').textContent = text;
+    $('updateStatus').classList.toggle('error', !!isError);
+  }
+  function saveLive(d) {
+    const ok = store.set('robot-matchup-live:' + d.eventKey, JSON.stringify(d));
+    if (!ok) throw new Error('Could not save the data in this browser.');
+  }
+
+  $('btnUpdate').addEventListener('click', async () => {
+    const key = $('eventKey').value.trim().toLowerCase();
+    $('btnUpdate').disabled = true;
+    try {
+      const d = await window.TBA.loadEvent(key, TBA_KEY, msg => updateMsg(msg));
+      saveLive(d);
+      store.set('robot-matchup-dataset', 'live:' + d.eventKey);
+      const nPhotos = d.teams.filter(t => t.photo_url).length;
+      updateMsg('Loaded ' + d.teams.length + ' teams (' + nPhotos + ' with robot photos) from ' + d.name
+        + (d.stage === 'baseline' ? ' (event not started: using each team\'s last event).' : '.') + ' Reloading…');
+      setTimeout(() => location.reload(), 1200);
+    } catch (e) {
+      updateMsg(e.message, true);
+    } finally {
+      $('btnUpdate').disabled = !TBA_KEY;
+    }
+  });
+
+  // Lists OUR team's events first (incl. out-of-district events and Worlds), then all district events.
+  // Uses the season TBA says is current, unless a year is typed in the event key box.
+  $('btnListEvents').addEventListener('click', async () => {
+    const typed = $('eventKey').value.trim();
+    const district = SETTINGS.district || 'fma';
+    const team = setup.ownTeam || Number(SETTINGS.ownTeam) || 341;
+    const wrap = $('eventList');
+    try {
+      let year = /^\d{4}/.test(typed) ? Number(typed.slice(0, 4)) : null;
+      if (!year) { updateMsg('Checking the current season…'); year = await window.TBA.currentSeason(TBA_KEY); }
+      async function lists(y) {
+        updateMsg('Looking up events for ' + y + '…');
+        const [mine, dist] = await Promise.all([window.TBA.listTeamEvents(y, team, TBA_KEY), window.TBA.listDistrictEvents(y, district, TBA_KEY)]);
+        return { y, mine, dist };
+      }
+      let found = await lists(year);
+      let note = '';
+      if (!found.mine.length && !found.dist.length && !/^\d{4}/.test(typed)) {
+        note = 'No ' + year + ' events are posted on TBA yet, so these are ' + (year - 1) + ' events. ';
+        found = await lists(year - 1);
+      }
+      wrap.replaceChildren();
+      const addGroup = (title, events) => {
+        if (!events.length) return;
+        wrap.appendChild(el('div', { class: 'low-conf', style: 'width:100%;margin-top:4px', text: title }));
+        events.forEach(ev => {
+          const b = el('button', null, [document.createTextNode(ev.name), el('small', { text: ev.key + ' · ' + ev.start })]);
+          b.addEventListener('click', () => { $('eventKey').value = ev.key; updateMsg('Picked ' + ev.key + '. Click "Load / update this event".'); });
+          wrap.appendChild(b);
+        });
+      };
+      const mineKeys = new Set(found.mine.map(e => e.key));
+      addGroup('Team ' + team + '\'s events (' + found.y + ')', found.mine);
+      addGroup('All ' + district.toUpperCase() + ' events (' + found.y + ')', found.dist.filter(e => !mineKeys.has(e.key)));
+      const total = found.mine.length + found.dist.filter(e => !mineKeys.has(e.key)).length;
+      updateMsg(total ? note + total + ' events found. Click one to pick it.' : 'No events found for ' + found.y + '.', !total);
+    } catch (e) {
+      updateMsg(e.message, true);
+    }
+  });
+
+  // When the app opens on a TBA event, quietly check for newer data (if turned on).
+  async function autoUpdate() {
+    if (!DATA.live || store.get(AUTO_STORE) !== '1' || !TBA_KEY) return;
+    if (Date.now() - (DATA.updated || 0) < 10 * 60 * 1000) return; // checked in the last 10 minutes
+    try {
+      const d = await window.TBA.loadEvent(DATA.eventKey, TBA_KEY);
+      saveLive(d);
+      if (JSON.stringify(d.teams) === JSON.stringify(DATA.teams)) return;
+      const banner = $('banner');
+      const show = el('button', { class: 'primary', text: 'Show it' });
+      show.addEventListener('click', () => location.reload());
+      banner.replaceChildren(document.createTextNode('New data from The Blue Alliance is ready for ' + d.name + '. '), show);
+      banner.classList.remove('hidden');
+    } catch (e) { /* no internet or bad key: keep using the saved data */ }
+  }
+
+  // ---------- Tabs ----------
+  const VIEWS = { setup: 'setupView', vote: 'voteView', rank: 'rankView', board: 'boardView', draft: 'draftView' };
+  const TABS = { setup: 'tabSetup', vote: 'tabVote', rank: 'tabRank', board: 'tabBoard', draft: 'tabDraft' };
+  function showTab(name) {
+    for (const k in VIEWS) {
+      $(VIEWS[k]).classList.toggle('hidden', k !== name);
+      $(TABS[k]).classList.toggle('active', k === name);
+    }
+    if (name === 'setup') renderSetup();
+    if (name === 'rank') renderRank();
+    if (name === 'board') renderBoard();
+    if (name === 'draft') renderDraft();
+    if (name === 'vote') {
+      // If a team in the current matchup left the voting pool, get a new matchup.
+      if (!current || !inPool(current.a) || !inPool(current.b)) nextPair(); else renderVote();
+    }
+  }
+
+  // ---------- Wire up buttons and keys ----------
+  $('btnTie').addEventListener('click', () => vote('tie'));
+  $('btnUndo').addEventListener('click', undo);
+  $('btnHelp').addEventListener('click', () => $('helpBox').classList.toggle('hidden'));
+  $('btnBlind').addEventListener('click', toggleBlind);
+  $('btnCsv').addEventListener('click', downloadCsv);
+  $('btnReset').addEventListener('click', resetAll);
+  $('btnDraftReset').addEventListener('click', resetDraft);
+  $('btnStart').addEventListener('click', () => { setup.started = true; saveSetup(); showTab('vote'); });
+  for (const k in TABS) $(TABS[k]).addEventListener('click', () => showTab(k));
+  document.addEventListener('keydown', e => {
+    if ($('voteView').classList.contains('hidden')) return;
+    if (e.target && e.target.tagName === 'INPUT') return;
+    if (e.repeat) return; // holding a key down shouldn't cast many votes
+    const k = e.key.toLowerCase();
+    if (k === 'arrowleft') vote('a');
+    else if (k === 'arrowright') vote('b');
+    else if (k === 't' || k === 'arrowdown') vote('tie');
+    else if (k === 'b') toggleBlind();
+    else if (k === 'u' || (k === 'z' && (e.ctrlKey || e.metaKey))) undo();
+  });
+
+  // First time: start on Setup so the team builds the Do Not Pick list before voting.
+  if (!setup.started && votes.length === 0) showTab('setup'); else showTab('vote');
+  if (votes.length) setStatus('Loaded ' + votes.length + ' saved votes.');
+  autoUpdate();
+})();
+</script>
+</body>
+</html>
