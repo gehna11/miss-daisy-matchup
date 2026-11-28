@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daisy Robot Matchup</title>
-<link rel="icon" type="image/png" href="images/miss-daisy-flower-only.png">
+<link rel="icon" type="image/png" href="miss-daisy-flower-only.png">
 <style>
   /* Miss Daisy 341 colors: navy blue + daisy yellow */
   :root {
@@ -216,7 +216,7 @@
 <body>
 <header>
   <div class="brand">
-    <img src="images/miss-daisy-flower-only.png" alt="Miss Daisy flower">
+    <img src="miss-daisy-flower-only.png" alt="Miss Daisy flower">
     <div><div class="team">Miss Daisy · 341</div><h1>Robot Matchup</h1></div>
   </div>
   <span class="data-tag" id="dataTag"></span>
@@ -305,7 +305,7 @@
     <div class="arena">
       <div class="card" id="cardLeft"></div>
       <div class="middle">
-        <div class="vs"><img src="images/miss-daisy-flower-only.png" alt=""></div>
+        <div class="vs"><img src="miss-daisy-flower-only.png" alt=""></div>
         <button id="btnTie">Too close (Tie)</button>
         <div class="tie-note">Only if they're truly equal</div>
         <button id="btnUndo">Undo last vote</button>
@@ -391,10 +391,10 @@
   </section>
 </main>
 
-<script src="js/settings.js"></script>
-<script src="data/fake-sample-data_32-teams.js"></script>
-<script src="data/real-data_2026-FMA-District-Championship.js"></script>
-<script src="js/tba-event-loader.js"></script>
+<script src="settings.js"></script>
+<script src="fake-sample-data_32-teams.js"></script>
+<script src="real-data_2026-FMA-District-Championship.js"></script>
+<script src="tba-event-loader.js"></script>
 <script>
 (function () {
   'use strict';
@@ -1271,10 +1271,10 @@
   const AUTO_STORE = 'robot-matchup-auto-update';
   if (TBA_KEY) {
     $('keyStatus').replaceChildren(el('span', { class: 'key-ok', text: '✓ Built in' }),
-      el('span', { class: 'low-conf', text: '  (set in js/settings.js)' }));
+      el('span', { class: 'low-conf', text: '  (set in settings.js)' }));
   } else {
     $('keyStatus').replaceChildren(el('span', { class: 'key-missing', text: 'Not set yet' }),
-      el('span', { class: 'low-conf', text: '  Add it to js/settings.js to load events. The 2026 DCMP data is already included.' }));
+      el('span', { class: 'low-conf', text: '  Add it to settings.js to load events. The 2026 DCMP data is already included.' }));
     $('btnUpdate').disabled = true;
     $('btnListEvents').disabled = true;
   }
