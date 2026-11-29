@@ -205,6 +205,22 @@
   .draft-row .tag { font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--btn); }
   .draft-tier { padding: 8px 12px; font-weight: 700; background: var(--navy); color: #fff; }
 
+  /* ---------- Alliance Lab ---------- */
+  .lab-panel { margin-top: 14px; }
+  .lab-h { margin: 0 0 6px; font-size: 19px; }
+  .lab-select { font: inherit; font-size: 15px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .lab-settings .lbl { min-width: 0; }
+  .pct { font-weight: 800; }
+  .pct-bar { display: inline-block; height: 8px; border-radius: 99px; background: var(--accent); vertical-align: middle; margin-left: 6px; }
+  table.rank tr.lab-us td { background: var(--better); color: var(--better-text); }
+  .h2h { display: flex; gap: 16px; flex-wrap: wrap; }
+  .h2h-side { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 10px; }
+  .h2h-side.red { background: rgba(220, 38, 38, 0.12); }
+  .h2h-side.blue { background: rgba(37, 99, 235, 0.12); }
+  .h2h-in { width: 90px; }
+  .h2h-result { margin-top: 10px; font-size: 18px; }
+  .h2h-result .big { font-size: 26px; font-weight: 800; }
+
   /* ---------- Printable picklist (only shows when printing) ---------- */
   #printArea { display: none; }
   @media print {
@@ -257,6 +273,7 @@
     <button id="tabRank">Rankings</button>
     <button id="tabBoard">Pick Board</button>
     <button id="tabDraft">Live Draft</button>
+    <button id="tabLab">Alliance Lab</button>
   </nav>
 </header>
 <div class="banner hidden" id="banner"></div>
@@ -418,6 +435,59 @@
       </div>
       <p class="low-conf">Taken / Ours marks are shared with the Live Draft tab. The best value in each column is highlighted.</p>
     </div>
+  </section>
+
+  <!-- ALLIANCE LAB SCREEN -->
+  <section id="labView" class="hidden">
+    <div class="panel lab-settings">
+      <div class="rank-tools">
+        <strong>Alliance Lab</strong>
+        <span class="low-conf">Predicts matches and playoffs from the stats (and your votes), by playing each one out thousands of times.</span>
+      </div>
+      <div class="form-row">
+        <label class="lbl" for="labSource">Robot strength from</label>
+        <select id="labSource" class="lab-select">
+          <option value="votes">Stats + our votes (recommended)</option>
+          <option value="stats">Stats only</option>
+        </select>
+        <label class="lbl" for="labSeed">Our seed</label>
+        <select id="labSeed" class="lab-select"></select>
+        <label class="lbl" for="labPool">Pick from</label>
+        <select id="labPool" class="lab-select">
+          <option value="8">Top 8</option><option value="16">Top 16</option><option value="24">Top 24</option><option value="all">All teams</option>
+        </select>
+        <button class="primary" id="btnLabRun">▶ Run simulation</button>
+      </div>
+      <div class="low-conf" id="labNote"></div>
+    </div>
+
+    <div class="panel lab-panel">
+      <h3 class="lab-h">Best pick combos for Miss Daisy</h3>
+      <p class="low-conf" id="labCombosNote">Click "Run simulation".</p>
+      <div class="table-wrap"><table class="rank" id="labCombos"></table></div>
+    </div>
+
+    <div class="panel lab-panel">
+      <h3 class="lab-h">Predicted alliances and playoff odds</h3>
+      <p class="low-conf" id="labBracketNote"></p>
+      <div class="table-wrap"><table class="rank" id="labAlliances"></table></div>
+    </div>
+
+    <div class="panel lab-panel">
+      <h3 class="lab-h">Head-to-head: any 3 vs 3</h3>
+      <p class="low-conf">Type team numbers. The first box starts with us.</p>
+      <div class="h2h">
+        <div class="h2h-side red"><b>Red</b>
+          <input class="field h2h-in" id="h2hR1"><input class="field h2h-in" id="h2hR2"><input class="field h2h-in" id="h2hR3"></div>
+        <div class="h2h-side blue"><b>Blue</b>
+          <input class="field h2h-in" id="h2hB1"><input class="field h2h-in" id="h2hB2"><input class="field h2h-in" id="h2hB3"></div>
+      </div>
+      <div class="h2h-result" id="h2hResult"></div>
+    </div>
+    <p class="low-conf" id="labAccuracy"><b>How much to trust this:</b> checked against the real 2026 FMA District Championship,
+      the stats picked the winner of 83% of qualification matches, but playoff matches were close to a coin flip (8 of 15), and the
+      alliance it rated strongest (316-2539-2607) did win the event. Use it to compare options and spot strong combos, not as a
+      guarantee. It can't see defense, robot fit or strategy yet; connecting our own scouting data will help.</p>
   </section>
 
   <!-- LIVE DRAFT SCREEN -->
@@ -1572,9 +1642,272 @@
     } catch (e) { /* no internet or bad key: keep using the saved data */ }
   }
 
+  // ======================================================================================
+  // ---------- Alliance Lab: predictions and playoff simulation ----------
+  // How it works (all math, no AI service needed):
+  //  1. Each robot's STRENGTH = points it adds per match (OPR from TBA). With "Stats + our votes", it's nudged
+  //     up or down by how the team's votes moved it compared to its stats.
+  //  2. An alliance's predicted score = the 3 strengths added up. Real matches bounce around, so each simulated
+  //     match adds random "luck" sized from how much this event's alliance scores actually varied.
+  //  3. Alliance selection is simulated: the top 8 seeds are captains; others pick the strongest robot left
+  //     (round 1 in order 1→8, round 2 in order 8→1, a picked captain's spot moves everyone up).
+  //  4. The FRC double-elimination playoff (8 alliances, best-of-3 finals) is played out thousands of times.
+  // ======================================================================================
+  const LAB_SIMS_COMBO = 400, LAB_SIMS_FINAL = 4000;
+  // Checked against the real 2026 FMA District Championship: playoff scores swung about 2x as much as
+  // qualification scores (±112 vs ±55 points: defense, strategy, higher stakes), so playoffs get 2x the "luck".
+  const PLAYOFF_LUCK = 2.0;
+  let labResult = null;
+
+  function gauss() { let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  // Chance a normal random value is below x (used for "win chance").
+  function normCdf(x) { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989423 * Math.exp(-x * x / 2);
+    const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; }
+
+  function labStrengths(useVotes) {
+    const { rating } = computeRatings();
+    const prior = priorInfo().r;
+    const vals = teams.map(t => t.exp_pts).filter(v => v != null);
+    const mean = vals.length ? avg(vals) : 0;
+    const sd = vals.length > 1 ? Math.sqrt(avg(vals.map(v => (v - mean) ** 2))) || 1 : 1;
+    return teams.map((t, i) => {
+      let mu = t.exp_pts != null ? t.exp_pts
+             : t.prev_z != null ? mean + 0.6 * t.prev_z * sd   // only last season known: a rough guess
+             : mean * 0.8;                                      // nothing known (e.g. a rookie)
+      if (useVotes && votes.length) mu += (rating[i] - prior[i]) / 250 * sd; // what the votes changed
+      return mu;
+    });
+  }
+
+  // How much an alliance's score bounces around from match to match (the "luck").
+  function labNoise() {
+    const vals = teams.map(t => t.exp_pts).filter(v => v != null);
+    const oprVar = vals.length > 1 ? avg(vals.map(v => (v - avg(vals)) ** 2)) : 0;
+    const perTeamVar = teams.filter(t => t.match_pts.length >= 4).map(t => { const m = avg(t.match_pts); return avg(t.match_pts.map(v => (v - m) ** 2)); });
+    const allScores = teams.flatMap(t => t.match_pts);
+    const meanScore = allScores.length ? avg(allScores) : 3 * (vals.length ? avg(vals) : 50);
+    // A team's alliance scores vary because of (a) different partners and (b) luck. Remove (a) to get (b).
+    const luckVar = (perTeamVar.length ? avg(perTeamVar) : 0) - 2 * oprVar;
+    return Math.sqrt(Math.max(luckVar, (0.12 * meanScore) ** 2));
+  }
+
+  // Simulated alliance selection. Returns 8 alliances [captain, pick1, pick2] (team indexes).
+  // ourChoice(round, available) decides OUR pick (available = robots still pickable, strongest first);
+  // returning null means "the strongest one we'd consider".
+  function labDraft(mu, seedOrder, ourCap, ourChoice, ourAllowed) {
+    const byStrength = teams.map((t, i) => i).sort((a, b) => mu[b] - mu[a]);
+    const alliances = seedOrder.slice(0, 8).map(c => [c]);
+    const inUse = new Set(seedOrder.slice(0, 8));
+    const nextCaptain = () => seedOrder.find(i => !inUse.has(i));
+    function choose(k, round) {
+      const a = alliances[k], ours = a[0] === ourCap;
+      const pickable = i => i !== a[0] && i !== ourCap && (!inUse.has(i) ||
+        (round === 1 && alliances.some((x, j) => j > k && x[0] === i && x.length === 1)));
+      if (ours) {
+        // Robots on our list that are still there (if none are left, any robot still there).
+        const onList = byStrength.filter(i => pickable(i) && ourAllowed(i));
+        const avail = onList.length ? onList : byStrength.filter(pickable);
+        const c = ourChoice ? ourChoice(round, avail) : null;
+        if (c != null && pickable(c)) return c;
+        return avail[0] ?? byStrength.find(pickable);
+      }
+      return byStrength.find(pickable);
+    }
+    function add(k, choice) {
+      if (choice == null) return;
+      const j = alliances.findIndex((x, jj) => jj > k && x[0] === choice && x.length === 1);
+      if (j >= 0) { // a lower captain was picked: that alliance is gone, everyone moves up, a new 8th captain
+        alliances.splice(j, 1);
+        const c = nextCaptain(); if (c != null) { alliances.push([c]); inUse.add(c); }
+      }
+      alliances[k].push(choice); inUse.add(choice);
+    }
+    for (let k = 0; k < alliances.length; k++) add(k, choose(k, 1));
+    for (let k = alliances.length - 1; k >= 0; k--) add(k, choose(k, 2));
+    return alliances;
+  }
+
+  // FRC double-elimination playoff for 8 alliances (finals best of 3), played out n times.
+  function labPlayoffs(alliances, mu, sigmaQual, n) {
+    const sigma = sigmaQual * PLAYOFF_LUCK;
+    const S = alliances.map(a => a.reduce((s, i) => s + mu[i], 0));
+    const champ = new Array(alliances.length).fill(0), finals = new Array(alliances.length).fill(0);
+    const play = (x, y) => (S[x] + sigma * gauss() >= S[y] + sigma * gauss()) ? [x, y] : [y, x];
+    for (let s = 0; s < n; s++) {
+      const [w1, l1] = play(0, 7), [w2, l2] = play(3, 4), [w3, l3] = play(1, 6), [w4, l4] = play(2, 5);
+      const [w5] = play(l1, l2), [w6] = play(l3, l4);
+      const [w7, l7] = play(w1, w2), [w8, l8] = play(w3, w4);
+      const [w9] = play(l7, w6), [w10] = play(l8, w5);
+      const [w11, l11] = play(w7, w8);
+      const [w12] = play(w10, w9);
+      const [w13] = play(l11, w12);
+      finals[w11]++; finals[w13]++;
+      let a = 0, b = 0; while (a < 2 && b < 2) { if (play(w11, w13)[0] === w11) a++; else b++; }
+      champ[a === 2 ? w11 : w13]++;
+    }
+    return { S, champ: champ.map(c => c / n), finals: finals.map(c => c / n) };
+  }
+
+  function labSeedOrder(mu, ourIdx, ourSeed) {
+    const hasRanks = teams.some(t => t.event_rank != null);
+    const order = teams.map((t, i) => i).sort((a, b) => hasRanks
+      ? (teams[a].event_rank ?? 999) - (teams[b].event_rank ?? 999) || mu[b] - mu[a]
+      : mu[b] - mu[a]);
+    if (ourIdx >= 0 && ourSeed) { order.splice(order.indexOf(ourIdx), 1); order.splice(ourSeed - 1, 0, ourIdx); }
+    return order;
+  }
+
+  function runLab() {
+    const useVotes = $('labSource').value === 'votes';
+    const mu = labStrengths(useVotes);
+    const sigma = labNoise();
+    const ourIdx = teams.findIndex(t => isOwn(t.team_number));
+    const autoSeed = (() => {
+      if (ourIdx < 0) return null;
+      const order = labSeedOrder(mu, -1, null);
+      const pos = order.indexOf(ourIdx) + 1;
+      return pos;
+    })();
+    const seedChoice = $('labSeed').value;
+    const ourSeed = seedChoice === 'auto' ? Math.min(8, autoSeed || 8) : Number(seedChoice);
+    const seedOrder = labSeedOrder(mu, ourIdx, ourIdx >= 0 ? ourSeed : null);
+
+    // Who we'd consider picking: our ranked list (Do Not Pick removed), top N, not already taken by others.
+    const poolN = $('labPool').value;
+    const ranked = rankedList().filter(r => r.i !== ourIdx && setup.draft[String(r.t.team_number)] !== 'taken');
+    const pool = (poolN === 'all' ? ranked : ranked.slice(0, Number(poolN))).map(r => r.i);
+    const allowed = new Set(pool);
+    const ourAllowed = i => allowed.has(i);
+    // Picks already marked "Ours" in Live Draft are locked in.
+    const oursMarked = teams.map((t, i) => i).filter(i => setup.draft[String(teams[i].team_number)] === 'ours');
+
+    const combos = [];
+    if (ourIdx >= 0) {
+      // Who's still there at our first pick? (Others pick first; we only consider robots on our list.)
+      let availA = [];
+      labDraft(mu, seedOrder, ourIdx, (round, avail) => { if (round === 1) availA = avail; return null; }, ourAllowed);
+      const candA = oursMarked.length >= 1 ? [oursMarked[0]] : availA.slice(0, 8);
+      for (const A of candA) {
+        // For this first pick, who's still there at our second pick?
+        let availB = [];
+        labDraft(mu, seedOrder, ourIdx, (round, avail) => { if (round === 1) return A; availB = avail; return null; }, ourAllowed);
+        const candB = oursMarked.length >= 2 ? [oursMarked[1]] : availB.filter(i => i !== A).slice(0, 8);
+        for (const B of candB) {
+          const alliances = labDraft(mu, seedOrder, ourIdx, round => round === 1 ? A : B, ourAllowed);
+          const k = alliances.findIndex(a => a[0] === ourIdx);
+          if (k < 0 || alliances[k][1] !== A || alliances[k][2] !== B) continue; // one was gone by our turn
+          const res = labPlayoffs(alliances, mu, sigma, LAB_SIMS_COMBO);
+          combos.push({ A, B, k, alliances, score: res.S[k], champ: res.champ[k], finals: res.finals[k] });
+        }
+      }
+      combos.sort((x, y) => y.champ - x.champ || y.finals - x.finals);
+    }
+    // Final, more precise run for the best plan (or the "everyone picks the strongest" plan).
+    const best = combos[0];
+    const alliances = best ? best.alliances : labDraft(mu, seedOrder, ourIdx, null, () => true);
+    const final = labPlayoffs(alliances, mu, sigma, LAB_SIMS_FINAL);
+    // Re-check the top few combos with more runs so their order is reliable.
+    combos.slice(0, 8).forEach(c => {
+      const r = labPlayoffs(c.alliances, mu, sigma, 2000); c.champ = r.champ[c.k]; c.finals = r.finals[c.k];
+    });
+    combos.sort((x, y) => y.champ - x.champ || y.finals - x.finals);
+    labResult = { mu, sigma, ourIdx, ourSeed, autoSeed, combos, alliances: (combos[0] || {}).alliances || alliances,
+                  final: combos[0] ? labPlayoffs(combos[0].alliances, mu, sigma, LAB_SIMS_FINAL) : final, useVotes, poolN, oursMarked };
+    renderLabResults();
+  }
+
+  const pctText = p => (p >= 0.995 ? '>99' : p < 0.005 ? '<1' : Math.round(p * 100)) + '%';
+  function pctCell(p) {
+    const bar = el('span', { class: 'pct-bar' }); bar.style.width = Math.round(p * 80) + 'px';
+    return el('td', null, [el('span', { class: 'pct', text: pctText(p) }), bar]);
+  }
+  const tn = i => i == null ? '—' : String(teams[i].team_number);
+  const tname = i => i == null ? '' : teams[i].team_name;
+
+  function renderLabResults() {
+    const R = labResult; if (!R) return;
+    const ourNum = R.ourIdx >= 0 ? teams[R.ourIdx].team_number : null;
+    $('labNote').textContent = (R.ourIdx >= 0
+      ? 'Miss Daisy is treated as the #' + R.ourSeed + ' captain' + (R.autoSeed && R.autoSeed > 8 ? ' (actual rank #' + R.autoSeed + ' is outside the top 8, so this is a what-if)' : '') + '. '
+      : 'Our team isn\'t at this event, so only the field is simulated. ')
+      + 'Match "luck" at this event: about ±' + Math.round(R.sigma) + ' points per alliance in quals, ±' + Math.round(R.sigma * PLAYOFF_LUCK) + ' in playoffs. '
+      + (R.useVotes ? (votes.length ? 'Strength includes your ' + votes.length + ' votes.' : 'No votes yet, so strength = stats.') : 'Strength = stats only.');
+
+    // Best combos
+    const ct = $('labCombos'); ct.replaceChildren();
+    if (!R.combos.length) {
+      $('labCombosNote').textContent = R.ourIdx >= 0 ? 'No valid combos found in the chosen pick list.' : 'Our team isn\'t in this event\'s data.';
+    } else {
+      $('labCombosNote').textContent = 'Ranked by chance to win the event. Assumes the other captains pick the strongest robot left and that we decline any invitation. '
+        + (R.oursMarked.length ? 'Your "Ours" picks from Live Draft are locked in.' : 'Teams marked Taken in Live Draft are skipped.');
+      ct.appendChild(el('tr', null, ['#', 'First pick', 'Second pick', 'Predicted alliance score', 'Reach finals', 'Win the event']
+        .map((h, k) => el('th', { class: k === 3 ? 'num' : '', text: h }))));
+      R.combos.slice(0, 10).forEach((c, k) => ct.appendChild(el('tr', k === 0 ? { class: 'lab-us' } : null, [
+        el('td', { text: String(k + 1) }),
+        el('td', { text: tn(c.A) + '  ' + tname(c.A) }),
+        el('td', { text: tn(c.B) + '  ' + tname(c.B) }),
+        el('td', { class: 'num', text: Math.round(c.score) + ' ± ' + Math.round(R.sigma) }),
+        pctCell(c.finals), pctCell(c.champ),
+      ])));
+    }
+
+    // Alliances + odds
+    const at = $('labAlliances'); at.replaceChildren();
+    $('labBracketNote').textContent = 'Simulated alliance selection' + (R.combos.length ? ' with our best combo above' : '')
+      + ', then the double-elimination playoffs played out ' + LAB_SIMS_FINAL.toLocaleString() + ' times.';
+    at.appendChild(el('tr', null, ['Alliance', 'Captain', 'Pick 1', 'Pick 2', 'Predicted score', 'Reach finals', 'Win the event']
+      .map((h, k) => el('th', { class: k === 4 ? 'num' : '', text: h }))));
+    R.alliances.forEach((a, k) => at.appendChild(el('tr', a[0] === R.ourIdx ? { class: 'lab-us' } : null, [
+      el('td', { text: 'A' + (k + 1) }), el('td', { text: tn(a[0]) + (a[0] === R.ourIdx ? ' (US)' : '') }),
+      el('td', { text: tn(a[1]) }), el('td', { text: tn(a[2]) }),
+      el('td', { class: 'num', text: String(Math.round(R.final.S[k])) }),
+      pctCell(R.final.finals[k]), pctCell(R.final.champ[k]),
+    ])));
+
+    // Head-to-head defaults: us + best combo vs the strongest other alliance
+    if (!$('h2hR1').value && ourNum) {
+      $('h2hR1').value = ourNum;
+      if (R.combos[0]) { $('h2hR2').value = tn(R.combos[0].A); $('h2hR3').value = tn(R.combos[0].B); }
+      const other = R.alliances.map((a, k) => ({ a, s: R.final.S[k] })).filter(x => x.a[0] !== R.ourIdx).sort((x, y) => y.s - x.s)[0];
+      if (other) { $('h2hB1').value = tn(other.a[0]); $('h2hB2').value = tn(other.a[1]); $('h2hB3').value = tn(other.a[2]); }
+    }
+    renderH2H();
+  }
+
+  function renderH2H() {
+    const R = labResult; const out = $('h2hResult'); out.replaceChildren();
+    if (!R) return;
+    const read = ids => ids.map(id => { const v = parseInt($(id).value, 10); return teams.findIndex(t => t.team_number === v); });
+    const red = read(['h2hR1', 'h2hR2', 'h2hR3']), blue = read(['h2hB1', 'h2hB2', 'h2hB3']);
+    if (red.includes(-1) || blue.includes(-1)) { out.textContent = 'Enter 3 team numbers from this event on each side.'; return; }
+    const sr = red.reduce((s, i) => s + R.mu[i], 0), sb = blue.reduce((s, i) => s + R.mu[i], 0);
+    const pRed = normCdf((sr - sb) / (R.sigma * Math.SQRT2));
+    const lo = s => Math.round(s - 1.28 * R.sigma), hi = s => Math.round(s + 1.28 * R.sigma);
+    out.append(
+      el('div', null, [el('span', { class: 'big', text: 'Red ' + pctText(pRed) }), document.createTextNode('  vs  '),
+                       el('span', { class: 'big', text: 'Blue ' + pctText(1 - pRed) })]),
+      el('div', { class: 'low-conf', text: 'Predicted score: Red ' + Math.round(sr) + ' (usually ' + lo(sr) + '–' + hi(sr) + '), Blue '
+        + Math.round(sb) + ' (usually ' + lo(sb) + '–' + hi(sb) + '). "Usually" = 8 out of 10 qualification matches. '
+        + 'Playoff matches swing about twice as much, so an upset is more likely there.' }));
+  }
+
+  function renderLab() {
+    // Seed choices: auto (from qual rank) or a what-if seed 1-8
+    if (!$('labSeed').options.length) {
+      $('labSeed').appendChild(el('option', { value: 'auto', text: 'Auto (from qual rank)' }));
+      for (let s = 1; s <= 8; s++) $('labSeed').appendChild(el('option', { value: String(s), text: 'What if we were #' + s }));
+      $('labPool').value = String(setup.sortTop || '24');
+      if (!$('labPool').value) $('labPool').value = '24';
+    }
+    if (!labResult) { $('labCombosNote').textContent = 'Running…'; setTimeout(runLab, 30); }
+  }
+  $('btnLabRun').addEventListener('click', () => { $('labCombosNote').textContent = 'Running…'; setTimeout(runLab, 30); });
+  ['h2hR1', 'h2hR2', 'h2hR3', 'h2hB1', 'h2hB2', 'h2hB3'].forEach(id => $(id).addEventListener('input', renderH2H));
+
   // ---------- Tabs ----------
-  const VIEWS = { setup: 'setupView', vote: 'voteView', rank: 'rankView', board: 'boardView', draft: 'draftView' };
-  const TABS = { setup: 'tabSetup', vote: 'tabVote', rank: 'tabRank', board: 'tabBoard', draft: 'tabDraft' };
+  const VIEWS = { setup: 'setupView', vote: 'voteView', rank: 'rankView', board: 'boardView', draft: 'draftView', lab: 'labView' };
+  const TABS = { setup: 'tabSetup', vote: 'tabVote', rank: 'tabRank', board: 'tabBoard', draft: 'tabDraft', lab: 'tabLab' };
   function showTab(name) {
     for (const k in VIEWS) {
       $(VIEWS[k]).classList.toggle('hidden', k !== name);
@@ -1584,6 +1917,7 @@
     if (name === 'rank') renderRank();
     if (name === 'board') renderBoard();
     if (name === 'draft') renderDraft();
+    if (name === 'lab') renderLab();
     if (name === 'vote') {
       // If a team in the current matchup left the voting pool, get a new matchup.
       if (!current || !inPool(current.a) || !inPool(current.b)) nextPair(); else renderVote();
