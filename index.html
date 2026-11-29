@@ -205,6 +205,34 @@
   .draft-row .tag { font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--btn); }
   .draft-tier { padding: 8px 12px; font-weight: 700; background: var(--navy); color: #fff; }
 
+  /* ---------- Printable picklist (only shows when printing) ---------- */
+  #printArea { display: none; }
+  @media print {
+    @page { margin: 12mm; }
+    body { background: #fff !important; color: #000 !important; font-size: 10.5pt; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block; }
+    #printArea .p-head { display: flex; align-items: center; gap: 10px; border-bottom: 3px solid #0b3d91; padding-bottom: 6px; margin-bottom: 6px; }
+    #printArea .p-head img { height: 40px; }
+    #printArea h1 { font-size: 17pt; margin: 0; color: #0b3d91; }
+    #printArea .p-sub { font-size: 9.5pt; color: #333; }
+    #printArea table { width: 100%; border-collapse: collapse; }
+    #printArea th { background: #0b3d91 !important; color: #fff !important; font-size: 8.5pt; text-align: left; padding: 3px 5px;
+                    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #printArea td { border-bottom: 1px solid #bbb; padding: 3px 5px; font-size: 9.5pt; vertical-align: top; white-space: nowrap; }
+    #printArea td.wrap { white-space: normal; }
+    #printArea td.num, #printArea th.num { text-align: right; }
+    #printArea tr { break-inside: avoid; }
+    #printArea tr.us td { background: #fff1b3 !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #printArea tr.cut td { background: #ffcd00 !important; font-weight: 700; text-align: center; font-size: 9pt;
+                           -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #printArea tr.tierrow td { font-weight: 700; border-bottom: 2px solid #0b3d91; padding-top: 6px; }
+    #printArea .box { display: inline-block; width: 12px; height: 12px; border: 1.5px solid #000; }
+    #printArea .notes-col { width: 26%; }
+    #printArea h2 { font-size: 12pt; margin: 12px 0 4px; color: #0b3d91; }
+    #printArea .p-foot { margin-top: 8px; font-size: 8.5pt; color: #444; }
+  }
+
   @media (max-width: 900px) {
     .arena { grid-template-columns: 1fr; }
     .middle { padding-top: 0; flex-direction: row; flex-wrap: wrap; justify-content: center; }
@@ -232,6 +260,7 @@
   </nav>
 </header>
 <div class="banner hidden" id="banner"></div>
+<div id="printArea"></div>
 
 <main>
   <!-- SETUP SCREEN -->
@@ -345,6 +374,7 @@
         <span class="spacer"></span>
         <label id="focusFilterWrap"><input type="checkbox" id="rankFocusOnly"> Only ★ focus group</label>
         <label><input type="checkbox" id="showTiers"> Show tiers</label>
+        <button id="btnPrint" class="primary">🖨 Print picklist</button>
         <button id="btnCsv">Download ranking (CSV)</button>
         <button id="btnReset">Clear all votes</button>
       </div>
@@ -353,7 +383,7 @@
           <thead><tr>
             <th class="num">#</th><th>Team</th><th class="num">Rating</th><th class="num">Votes</th>
             <th class="num">W-L-T</th><th class="num">Est. pts</th><th>Trend</th><th class="num">Worst / avg / best</th>
-            <th>Climb</th><th>Info</th>
+            <th>Endgame</th><th>Info</th>
           </tr></thead>
           <tbody id="rankBody"></tbody>
         </table>
@@ -461,15 +491,23 @@
   // Turns a value into a number, or null if it's missing (so that stat gets hidden).
   const num = v => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v))) ? null : Number(v);
 
+  // Data loaded live from TBA keeps EVERY point breakdown TBA has ("coprs"), whatever the season's game,
+  // so the cards adapt automatically. Older saved data only has the hand-picked 2026 numbers.
+  const HAS_BREAKDOWNS = DATA.kind === 'tba' && DATA.teams.some(t => t.coprs && Object.keys(t.coprs).length);
+
   // TBA data uses different column names, so translate them to the app's names.
   function fromTba(t) {
-    return {
+    const out = {
       team_number: t.team_number, team_name: t.team_name, match_points: t.match_points,
       event_rank: t.rank, record: t.record, ranking_score: t.rs, baseline_from: t.baseline_from || null,
       baseline_season: t.baseline_season || null, prev_pct: t.prev_pct, prev_z: t.prev_z,
-      exp_pts: t.opr, auto_fuel_avg: t.auto_fuel, teleop_fuel_avg: t.teleop_fuel,
-      auto_climb_pts: t.auto_tower, endgame_climb_pts: t.endgame_tower, photo_url: t.photo_url || '',
+      exp_pts: t.opr, photo_url: t.photo_url || '', coprs: t.coprs || null,
     };
+    if (!HAS_BREAKDOWNS) { // older data: the hand-picked 2026 numbers
+      Object.assign(out, { auto_fuel_avg: t.auto_fuel, teleop_fuel_avg: t.teleop_fuel,
+                           auto_climb_pts: t.auto_tower, endgame_climb_pts: t.endgame_tower });
+    }
+    return out;
   }
 
   // Rough 2026 point values: 1 per fuel in an active hub, 15 for an auto L1 climb,
@@ -513,6 +551,46 @@
   });
   const N = teams.length;
   const fmt1 = v => v == null ? '—' : v.toFixed(1);
+
+  // ---------- Point breakdowns that adapt to any season ----------
+  // TBA estimates how many points each robot adds in each part of the game (auto, teleop, endgame ...).
+  // The names change every season, so instead of hard-coding them, pick the useful ones automatically:
+  //  - skip penalties/fouls, ranking points, bonus "achieved" chances and the overall total (that's OPR);
+  //  - skip ones where every team is about the same (they don't help compare);
+  //  - cards: the "... Points" ones (auto, teleop, endgame ...); Pick Board: points + counts.
+  const SKIP_BREAKDOWN = /foul|penalt|adjust|^\s*rp\s*$|ranking ?point|achieved|bonus|criteria|g\d{3}|^total ?points$|minor|major/i;
+  const humanize = name => String(name).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ')
+    .replace(/\s+/g, ' ').trim().replace(/^./, c => c.toUpperCase());
+  const phaseOf = name => /auto/i.test(name) ? 0 : /tele/i.test(name) ? 1 : /end ?game/i.test(norm(name)) ? 2 : 3;
+  function norm(s) { return String(s).replace(/([a-z])([A-Z])/g, '$1 $2'); }
+  const BREAKDOWNS = (() => {
+    if (!HAS_BREAKDOWNS) return [];
+    const names = new Set();
+    teams.forEach(t => Object.keys(t.coprs || {}).forEach(n => names.add(n)));
+    return [...names].filter(n => !SKIP_BREAKDOWN.test(n.replace(/([a-z])([A-Z])/g, '$1 $2')))
+      .map(n => {
+        const vals = teams.map(t => t.coprs && t.coprs[n]).filter(v => v != null);
+        const m = avg(vals), sd = Math.sqrt(avg(vals.map(v => (v - m) ** 2)));
+        return { name: n, label: humanize(n), sd, isPoints: /points/i.test(n), phase: phaseOf(n) };
+      })
+      .filter(b => b.sd >= 0.5)
+      .sort((a, b) => a.phase - b.phase || a.label.localeCompare(b.label));
+  })();
+  const CARD_BREAKDOWNS = (() => {
+    const pts = BREAKDOWNS.filter(b => b.isPoints);
+    const pool = (pts.length ? pts : BREAKDOWNS).slice().sort((a, b) => b.sd - a.sd);
+    // First the most varied auto, teleop and endgame breakdowns (so every part of the game is covered),
+    // then fill up to 6 with the most varied of the rest.
+    const pick = [0, 1, 2].map(ph => pool.find(b => b.phase === ph)).filter(Boolean);
+    for (const b of pool) { if (pick.length >= 6) break; if (!pick.includes(b)) pick.push(b); }
+    return BREAKDOWNS.filter(b => pick.includes(b)); // keep auto → teleop → endgame order
+  })();
+  const BOARD_BREAKDOWNS = BREAKDOWNS.slice().sort((a, b) => b.isPoints - a.isPoints || b.sd - a.sd).slice(0, 14)
+    .sort((a, b) => a.phase - b.phase || a.label.localeCompare(b.label));
+  const bd = (t, name) => (t.coprs && t.coprs[name] != null) ? t.coprs[name] : null;
+  // The endgame column uses the season's main endgame points breakdown, if there is one.
+  const ENDGAME_BD = CARD_BREAKDOWNS.find(b => b.phase === 2 && b.isPoints) || CARD_BREAKDOWNS.find(b => b.phase === 2) || null;
+  if (ENDGAME_BD) teams.forEach(t => { if (t.endgame_climb_pts == null) t.endgame_climb_pts = bd(t, ENDGAME_BD.name); });
 
   function trendText(t) {
     const steadyBand = Math.max(5, (t.exp_pts || 0) * 0.1);
@@ -813,12 +891,14 @@
   const STATS = [
     { section: 'Scoring' },
     { label: IS_REAL ? 'Points added (OPR)' : 'Expected points', get: t => t.exp_pts, show: v => v.toFixed(1), better: 'high' },
+    // This season's point breakdowns from TBA (picked automatically, so they work for any game)
+    ...CARD_BREAKDOWNS.map(b => ({ label: b.label + ' (est.)', get: t => bd(t, b.name), show: v => v.toFixed(1), better: 'high' })),
     { label: IS_REAL ? 'Auto fuel (est.)' : 'Auto fuel (avg)', get: t => t.auto_fuel_avg, show: v => v.toFixed(1), better: 'high' },
     { label: IS_REAL ? 'Teleop fuel (est.)' : 'Teleop fuel (avg)', get: t => t.teleop_fuel_avg, show: v => v.toFixed(1), better: 'high' },
     { label: 'Auto climb', get: t => t.auto_climb_pct, show: v => v + '%', better: 'high' },
     { label: 'Auto climb pts', get: t => t.auto_climb_pts, show: v => v.toFixed(1), better: 'high' },
     { label: 'Endgame climb', get: t => t.endgame_climb_exp, show: (v, t) => climbText(t), better: 'high' },
-    { label: 'Endgame climb pts', get: t => t.endgame_climb_pts, show: v => v.toFixed(1), better: 'high' },
+    { label: 'Endgame climb pts', get: t => HAS_BREAKDOWNS ? null : t.endgame_climb_pts, show: v => v.toFixed(1), better: 'high' },
     { section: 'Event results' },
     { label: 'Stats are from', get: t => t.baseline_from,
       show: (v, t) => v + (t.baseline_season && DATA.year && t.baseline_season < DATA.year ? ' (last season)' : ' (last event)') },
@@ -991,7 +1071,7 @@
       if (enough && (idx === 0 || tiers[idx] !== tiers[idx - 1])) {
         body.appendChild(el('tr', { class: 'tier' }, [el('td', { colspan: '10', text: 'Tier ' + tiers[idx] })]));
       }
-      if (idx === st.target && st.goal < st.poolSize && st.target > 0) {
+      if (idx === st.goal && st.goal < list.length) {
         body.appendChild(el('tr', { class: 'cutoff' }, [el('td', { colspan: '10',
           text: '— Top ' + st.goal + ' cutoff — teams below only need to be shown below #' + st.goal + ', not sorted exactly' })]));
       }
@@ -1042,6 +1122,69 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  // ---------- Printable picklist ----------
+  // A clean paper copy of the current ranking (or "Save as PDF" in the print window): a checkbox to mark
+  // picks during alliance selection, the key stats, a blank Notes column, the cutoff line and Do Not Pick list.
+  function printPicklist() {
+    const list = rankedList();
+    const st = sortStatus(list);
+    const { tiers, enough } = tiersFor(list);
+    // Two key stats: this season's top point breakdowns, or the older hand-picked ones.
+    const keyStats = CARD_BREAKDOWNS.length
+      ? CARD_BREAKDOWNS.slice().sort((a, b) => b.sd - a.sd).slice(0, 2).map(b => ({ label: b.label, get: t => bd(t, b.name) }))
+      : [{ label: IS_REAL ? 'Auto fuel' : 'Auto fuel', get: t => t.auto_fuel_avg }, { label: 'Teleop fuel', get: t => t.teleop_fuel_avg }]
+          .filter(s => teams.some(t => s.get(t) != null));
+    const hasRecord = teams.some(t => t.record);
+    const area = $('printArea');
+    area.replaceChildren();
+    const now = new Date();
+    const status = st.fully ? '✓ ' + (st.goal < st.poolSize ? 'Top ' + st.goal : 'All teams') + ' fully sorted'
+                            : (st.goal < st.poolSize ? 'Top ' + st.goal : 'All teams') + ': ' + st.done + ' of ' + st.total + ' teams placed (? = not settled yet)';
+    area.appendChild(el('div', { class: 'p-head' }, [
+      el('img', { src: document.querySelector('.brand img').getAttribute('src'), alt: '' }),
+      el('div', null, [
+        el('h1', { text: 'Miss Daisy 341 — Picklist' }),
+        el('div', { class: 'p-sub', text: DATA.name + ' · printed ' + now.toLocaleDateString() + ' ' +
+          now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · ' + votes.length + ' votes · ' + status }),
+      ]),
+    ]));
+    const head = ['Picked', '#', 'Team', 'Name', 'Rating', IS_REAL ? 'OPR' : 'Exp. pts']
+      .concat(keyStats.map(s => s.label)).concat(hasRecord ? ['Record'] : []).concat(['Trend', 'Notes']);
+    const cols = head.length;
+    const rows = [el('tr', null, head.map((h, k) => el('th', { class: (k >= 4 && k < 6 + keyStats.length) ? 'num' : (h === 'Notes' ? 'notes-col' : ''), text: h })))];
+    list.forEach((r, idx) => {
+      if (idx === st.goal && st.goal < list.length) {
+        rows.push(el('tr', { class: 'cut' }, [el('td', { colspan: String(cols), text: '— Top ' + st.goal + ' cutoff — below this line is not sorted exactly —' })]));
+      }
+      if (enough && (idx === 0 || tiers[idx] !== tiers[idx - 1])) {
+        rows.push(el('tr', { class: 'tierrow' }, [el('td', { colspan: String(cols), text: 'Tier ' + tiers[idx] })]));
+      }
+      const t = r.t;
+      const cells = [
+        el('td', null, [el('span', { class: 'box' })]),
+        el('td', { class: 'num', text: (idx + 1) + (st.placed.has(r.i) ? '' : '?') }),
+        el('td', { text: String(t.team_number) + (isOwn(t.team_number) ? ' (US)' : '') }),
+        el('td', { class: 'wrap', text: t.team_name }),
+        el('td', { class: 'num', text: String(Math.round(r.rating)) }),
+        el('td', { class: 'num', text: fmt1(t.exp_pts) }),
+      ].concat(keyStats.map(s => el('td', { class: 'num', text: fmt1(s.get(t)) })))
+       .concat(hasRecord ? [el('td', { text: t.record || '—' })] : [])
+       .concat([el('td', { text: trendText(t).text }), el('td', { class: 'notes-col wrap', text: '' })]);
+      rows.push(el('tr', isOwn(t.team_number) ? { class: 'us' } : null, cells));
+    });
+    area.appendChild(el('table', null, [el('tbody', null, rows)]));
+    const dnp = dnpTeams();
+    if (dnp.length) {
+      area.appendChild(el('h2', { text: 'Do Not Pick' }));
+      area.appendChild(el('table', null, [el('tbody', null, [el('tr', null, [el('th', { text: 'Team' }), el('th', { text: 'Name' }), el('th', { text: 'Reason' })])]
+        .concat(dnp.map(t => el('tr', null, [el('td', { text: String(t.team_number) }), el('td', { text: t.team_name }),
+                                              el('td', { text: setup.dnp[String(t.team_number)] || '—' })]))))]));
+    }
+    area.appendChild(el('div', { class: 'p-foot', text: 'Rating = from the team\'s votes, starting from the stats. ' +
+      (IS_REAL ? 'OPR and point estimates from The Blue Alliance. ' : '') + 'Trend = last 4 matches vs. earlier ones.' }));
+    window.print();
+  }
+
   function resetAll() {
     if (!confirm('Clear all ' + votes.length + ' votes? This cannot be undone.')) return;
     votes = []; save();
@@ -1061,7 +1204,9 @@
     { key: 'aclimbp', label: 'Auto climb %', num: true, get: r => r.t.auto_climb_pct, show: v => v + '%', better: 'high' },
     { key: 'aclimb', label: 'Auto climb pts', num: true, get: r => r.t.auto_climb_pts, show: fmt1, better: 'high' },
     { key: 'eclimbx', label: 'Endgame climb', get: r => r.t.endgame_climb_exp, show: (v, r) => climbText(r.t), better: 'high' },
-    { key: 'eclimb', label: 'Endgame climb pts', num: true, get: r => r.t.endgame_climb_pts, show: fmt1, better: 'high' },
+    { key: 'eclimb', label: 'Endgame climb pts', num: true, get: r => HAS_BREAKDOWNS ? null : r.t.endgame_climb_pts, show: fmt1, better: 'high' },
+    // This season's point breakdowns from TBA (picked automatically, so they work for any game)
+    ...BOARD_BREAKDOWNS.map((b, k) => ({ key: 'bd' + k, label: b.label, num: true, get: r => bd(r.t, b.name), show: fmt1, better: 'high' })),
     { key: 'prev', label: 'Last season %', num: true, get: r => r.t.prev_pct, show: v => v + '%', better: 'high' },
     { key: 'qrank', label: 'Qual rank', num: true, get: r => r.t.event_rank, better: 'low' },
     { key: 'record', label: 'Record', get: r => r.t.record || null },
@@ -1451,6 +1596,7 @@
   $('btnHelp').addEventListener('click', () => $('helpBox').classList.toggle('hidden'));
   $('btnBlind').addEventListener('click', toggleBlind);
   $('btnCsv').addEventListener('click', downloadCsv);
+  $('btnPrint').addEventListener('click', printPicklist);
   $('btnReset').addEventListener('click', resetAll);
   $('btnDraftReset').addEventListener('click', resetDraft);
   $('btnStart').addEventListener('click', () => { setup.started = true; saveSetup(); showTab('vote'); });
