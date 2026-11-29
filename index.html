@@ -124,6 +124,8 @@
   table.rank th { color: var(--muted); font-size: 13px; font-weight: 600; }
   table.rank .num { text-align: right; }
   table.rank tr.tier td { background: var(--navy); color: #fff; font-weight: 700; font-size: 15px; padding: 6px 10px; }
+  table.rank tr.cutoff td { background: var(--gold); color: var(--navy-dark); font-weight: 700; font-size: 14px; padding: 5px 10px; text-align: center; }
+  #sortTop { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
   table.rank tr.low-conf td { color: var(--muted); }
   table.rank tr.us td { background: var(--better); color: var(--better-text); }
   table.rank tr.taken td { opacity: 0.4; }
@@ -263,6 +265,17 @@
         <label for="ownTeam"><strong>Our team number:</strong></label>
         <input id="ownTeam" class="field" type="number" placeholder="341">
         <span class="low-conf">We vote on our own robot too, so we know where we stand. It gets a gold "US" badge.</span>
+      </div>
+      <div class="prior-row">
+        <label for="sortTop"><strong>Sorting goal:</strong> get an exact order for our</label>
+        <select id="sortTop">
+          <option value="8">Top 8</option>
+          <option value="16">Top 16</option>
+          <option value="24">Top 24</option>
+          <option value="32">Top 32</option>
+          <option value="all">All teams</option>
+        </select>
+        <span class="low-conf">Every team stays in play and can climb into it; teams below the line just aren't sorted exactly. Fewer = fewer votes.</span>
       </div>
       <label class="prior-row">
         <input type="checkbox" id="usePrior">
@@ -534,6 +547,7 @@
     clickMode: 'dnp', // what clicking a team on Setup does: 'dnp' or 'focus'
     rankFocusOnly: false,
     showTiers: false, // tiers are optional (off by default)
+    sortTop: '24',    // sorting goal: exact order for the top N ('8','16','24','32' or 'all')
     boardHideTaken: false,
     boardFocusOnly: false,
   };
@@ -609,71 +623,113 @@
     return { rating: p.map(x => 1500 + 400 * Math.log10(x)), games, record };
   }
 
-  // Ranked list of teams (optionally only some of them), best first.
-  function rankedList(pool) {
-    const { rating, games, record } = computeRatings();
-    return (pool || activeIdx()).map(i => ({ i, t: teams[i], rating: rating[i], games: games[i], rec: record[i] }))
-      .sort((x, y) => y.rating - x.rating || (y.t.exp_pts || 0) - (x.t.exp_pts || 0));
+  // ---------- What the votes PROVE ----------
+  // R[a][b] = 1 when the votes prove team a is above team b, directly (a beat b) or through a chain
+  // (a beat c, c beat b). A tie counts both ways. "a is above b" only counts if b isn't also proven above a.
+  function reachMatrix() {
+    const adj = Array.from({ length: N }, () => []);
+    for (const v of votes) {
+      if (v.result === 'tie') { adj[v.a].push(v.b); adj[v.b].push(v.a); }
+      else { const w = v.result === 'a' ? v.a : v.b; adj[w].push(w === v.a ? v.b : v.a); }
+    }
+    const R = [];
+    for (let s = 0; s < N; s++) {
+      const seen = new Uint8Array(N); const stack = [s];
+      while (stack.length) { const x = stack.pop(); for (const y of adj[x]) if (!seen[y]) { seen[y] = 1; stack.push(y); } }
+      R.push(seen);
+    }
+    return R;
+  }
+  const provenAbove = (R, a, b) => R[a][b] && !R[b][a];
+
+  // ---------- Sorting goal: "our top N" ----------
+  // Only the top N (default 24) needs an exact order. Every team stays in play and can climb in;
+  // teams below the cutoff just need to be shown to be below #N (by a vote, or because their
+  // STATS are far below #N's: 1.5 standard deviations or more).
+  const STATS_FAR = 1.5 * 250; // in starting-rating points (250 = one standard deviation of the stats)
+  const sortTarget = n => setup.sortTop === 'all' ? n : Math.min(n, Number(setup.sortTop) || 24);
+
+  // ---------- The sorting plan (like sorting a hand of cards) ----------
+  // Takes the teams one at a time, best stats first, and slots each one into a proven top-N list:
+  //  - Look up what the votes already prove about this team vs. the list.
+  //  - If its spot is known, put it there (if the list is full, the team pushed past #N drops below the cutoff).
+  //  - If not, that's the next matchup: first against the bottom of the list (#N when full, since the stats are
+  //    usually close); if it wins, jump up 1, 2, 4 ... spots; once it has a win and a loss, check the middle
+  //    of the gap ("dictionary" search). A misplaced team needs a few votes, not one vote per spot.
+  // Everything is recalculated from the votes each time, so Undo just works.
+  function sortPlan(pool) {
+    const R = reachMatrix();
+    const prior = priorInfo().r, usePrior = priorOn();
+    const target = sortTarget(pool.length);
+    const cands = pool.slice().sort((a, b) => prior[b] - prior[a] || (teams[b].exp_pts || 0) - (teams[a].exp_pts || 0)
+                                             || teams[a].team_number - teams[b].team_number);
+    const chain = [];     // the proven top N, best first
+    const below = [];     // teams shown to be below the cutoff
+    let next = null, processed = 0;
+    for (const x of cands) {
+      const full = chain.length >= target;
+      if (full && usePrior && prior[chain[target - 1]] - prior[x] >= STATS_FAR && !R[x][chain[target - 1]]) {
+        below.push(x); processed++; continue;                 // stats far below #N: no vote needed
+      }
+      let lo = -1;                                            // lowest list team proven at/above x
+      for (let i = 0; i < chain.length; i++) if (R[chain[i]][x]) lo = i;
+      let hi = chain.length;                                  // highest list team x is proven above
+      for (let j = chain.length - 1; j > lo; j--) if (provenAbove(R, x, chain[j])) hi = j;
+      if (full && lo >= target - 1) { below.push(x); processed++; continue; }   // proven below #N
+      if (hi === lo + 1) {                                    // spot is known: slot it in
+        chain.splice(hi, 0, x);
+        if (chain.length > target) below.push(chain.pop());
+        processed++; continue;
+      }
+      let g = lo < 0 ? hi - Math.max(1, chain.length - hi)    // gallop up from the bottom: 1, 2, 4 ...
+                     : Math.floor((lo + hi) / 2);             // middle of the gap
+      g = Math.max(lo + 1, Math.min(hi - 1, g));
+      next = [chain[g], x];
+      break;                                                  // later teams wait until this one is placed
+    }
+    return { R, chain, below, next, target, total: cands.length, processed, fully: !next };
   }
 
-  // ---------- "Is it fully sorted?" ----------
-  // Looks at each pair of NEIGHBORS in the list (#1 vs #2, #2 vs #3, ...). A pair is "settled" when
-  // the team's own votes back up that order:
-  //  - they were voted on directly and the higher one won (or it was a tie), or they've been voted on twice, or
-  //  - there's a chain of votes proving it (A beat C, C beat B, so A is above B) and no chain the other way.
-  // The list is fully sorted when every neighbor pair is settled.
+  // Ranked list of teams (optionally only some of them), best first: the proven top N in order,
+  // then everyone else by rating.
+  function rankedList(pool) {
+    const { rating, games, record } = computeRatings();
+    const plan = sortPlan(votePool());
+    const want = new Set(pool || activeIdx());
+    const top = plan.chain.filter(i => want.has(i));
+    const inTop = new Set(top);
+    const rest = [...want].filter(i => !inTop.has(i))
+      .sort((a, b) => rating[b] - rating[a] || (teams[b].exp_pts || 0) - (teams[a].exp_pts || 0));
+    const list = top.concat(rest).map(i => ({ i, t: teams[i], rating: rating[i], games: games[i], rec: record[i] }));
+    list.plan = plan;
+    list.topCount = top.length;
+    return list;
+  }
+
+  // Progress toward the sorting goal.
   function sortStatus(list) {
-    const beats = new Map(); // winner index -> Set of loser indexes (a tie counts both ways)
-    const direct = {};       // "i-j" -> { [i]: wins, [j]: wins, tie: n }
-    const addEdge = (w, l) => { if (!beats.has(w)) beats.set(w, new Set()); beats.get(w).add(l); };
-    for (const v of votes) {
-      const k = pairKey(v.a, v.b);
-      const d = direct[k] || (direct[k] = { tie: 0 });
-      if (v.result === 'tie') { d.tie++; addEdge(v.a, v.b); addEdge(v.b, v.a); }
-      else { const w = v.result === 'a' ? v.a : v.b, l = w === v.a ? v.b : v.a; d[w] = (d[w] || 0) + 1; addEdge(w, l); }
-    }
-    function reaches(from, to) {
-      const seen = new Set([from]); const queue = [from];
-      while (queue.length) {
-        const x = queue.shift();
-        for (const y of (beats.get(x) || [])) {
-          if (y === to) return true;
-          if (!seen.has(y)) { seen.add(y); queue.push(y); }
-        }
-      }
-      return false;
-    }
-    const settled = [];
-    for (let k = 0; k < list.length - 1; k++) {
-      const hi = list[k].i, lo = list[k + 1].i;
-      const d = direct[pairKey(hi, lo)];
-      if (d) {
-        const wh = d[hi] || 0, wl = d[lo] || 0, n = wh + wl + d.tie;
-        settled.push(wh + d.tie / 2 >= wl || n >= 2);
-      } else {
-        settled.push(reaches(hi, lo) && !reaches(lo, hi));
-      }
-    }
-    const done = settled.filter(Boolean).length;
-    return { settled, done, total: settled.length, fully: settled.length > 0 && done === settled.length };
+    const plan = list.plan || sortPlan(votePool());
+    const placed = new Set(plan.chain.concat(plan.below));
+    return { target: list.topCount != null ? list.topCount : plan.target, n: list.length, placed,
+             done: plan.processed, total: plan.total, fully: plan.fully, goal: plan.target, poolSize: plan.total };
   }
 
   function renderMeter(elm, list) {
     const st = sortStatus(list);
     elm.replaceChildren();
-    if (st.total === 0) return st;
+    if (st.total < 2) return st;
     const pct = Math.round(100 * st.done / st.total);
     const bar = el('span', { class: 'bar' }, [el('div')]);
     bar.firstChild.style.width = pct + '%';
     elm.appendChild(bar);
-    // Estimate from testing: each unsettled spot takes about log2(number of teams) votes to settle
-    // (16 teams ≈ 60 votes, 24 teams ≈ 95, 66 teams ≈ 370 from scratch).
-    const factor = Math.max(1.5, Math.log2(list.length) - 0.3);
-    const left = Math.max(1, Math.round((st.total - st.done) * factor / 5) * 5);
-    const tip = !st.fully && list.length > 30 && !focusOn() ? ' · Tip: a ★ Focus group (Setup) finishes much faster' : '';
+    // Rough estimate from testing with 66 teams: about 1.1 votes per team still to place for a Top 16 goal,
+    // 2 for Top 24, 5 for all teams (bigger goals need more votes per team).
+    const perTeam = st.goal <= 16 ? 1.1 : st.goal <= 24 ? 1.1 + (st.goal - 16) * 0.12 : 2.1 + (st.goal - 24) * 0.07;
+    const left = Math.max(1, Math.round((st.total - st.done) * perTeam / 5) * 5);
+    const what = st.goal < st.poolSize ? 'Top ' + st.goal : 'All ' + st.poolSize;
     elm.appendChild(document.createTextNode(st.fully
-      ? '✓ Fully sorted! Every neighbor in the list is backed by your votes.'
-      : 'Sorting: ' + st.done + ' of ' + st.total + ' spots settled · roughly ' + left + ' more votes' + tip));
+      ? '✓ ' + what + ' fully sorted! Every spot is backed by your votes.'
+      : what + ': ' + st.done + ' of ' + st.total + ' teams placed · roughly ' + left + ' more votes'));
     elm.classList.toggle('done', st.fully);
     return st;
   }
@@ -701,31 +757,30 @@
   }
 
   // ---------- Choosing the next two robots ----------
-  // Asks about the highest neighbor pair in the list that isn't settled yet, so the TOP of the
-  // list gets sorted first. Once everything is sorted, it keeps double-checking close neighbors.
+  // The sorting plan (above) says which matchup settles the next spot. When everything is sorted,
+  // the app keeps double-checking the closest neighbors in the top N that have the fewest votes.
   let current = null;      // { a, b }
   let lastPairKey = '';
   const pairKey = (i, j) => (i < j ? i + '-' + j : j + '-' + i);
 
   function choosePair() {
-    const list = rankedList(votePool());
-    if (list.length < 2) return null;
-    const st = sortStatus(list);
-    const options = [];
-    for (let k = 0; k < st.settled.length; k++) {
-      if (!st.settled[k]) options.push([list[k].i, list[k + 1].i]);
-    }
-    if (!options.length) {
-      // Fully sorted: re-check the closest neighbors that have the fewest votes.
+    const pool = votePool();
+    if (pool.length < 2) return null;
+    const plan = sortPlan(pool);
+    let pick = plan.next;
+    if (!pick) {
+      const { rating } = computeRatings();
       const pc = {};
-      for (const v of votes) { const k = pairKey(v.a, v.b); pc[k] = (pc[k] || 0) + 1; }
-      for (let k = 0; k < list.length - 1; k++) {
-        options.push({ pair: [list[k].i, list[k + 1].i], cost: (pc[pairKey(list[k].i, list[k + 1].i)] || 0) * 100 + (list[k].rating - list[k + 1].rating) });
+      for (const v of votes) { const key = pairKey(v.a, v.b); pc[key] = (pc[key] || 0) + 1; }
+      const options = [];
+      for (let j = 0; j < plan.chain.length - 1; j++) {
+        const a = plan.chain[j], b = plan.chain[j + 1];
+        options.push({ pair: [a, b], cost: (pc[pairKey(a, b)] || 0) * 100 + Math.abs(rating[a] - rating[b]) });
       }
       options.sort((x, y) => x.cost - y.cost);
-      for (let k = 0; k < options.length; k++) options[k] = options[k].pair;
+      const pairs = options.map(o => o.pair);
+      pick = pairs.find(p => pairKey(p[0], p[1]) !== lastPairKey) || pairs[0] || [pool[0], pool[1]];
     }
-    let pick = options.find(p => pairKey(p[0], p[1]) !== lastPairKey) || options[0];
     return Math.random() < 0.5 ? { a: pick[0], b: pick[1] } : { a: pick[1], b: pick[0] };
   }
 
@@ -936,10 +991,14 @@
       if (enough && (idx === 0 || tiers[idx] !== tiers[idx - 1])) {
         body.appendChild(el('tr', { class: 'tier' }, [el('td', { colspan: '10', text: 'Tier ' + tiers[idx] })]));
       }
+      if (idx === st.target && st.goal < st.poolSize && st.target > 0) {
+        body.appendChild(el('tr', { class: 'cutoff' }, [el('td', { colspan: '10',
+          text: '— Top ' + st.goal + ' cutoff — teams below only need to be shown below #' + st.goal + ', not sorted exactly' })]));
+      }
       const tr = trendText(r.t);
-      const unsure = (idx > 0 && !st.settled[idx - 1]) || (idx < st.settled.length && !st.settled[idx]);
+      const unsure = !st.placed.has(r.i);
       const rankCell = el('td', { class: 'num' }, [document.createTextNode(String(idx + 1))]);
-      if (unsure) rankCell.appendChild(el('span', { class: 'unsure', text: '?', title: 'Order with a neighbor not settled yet' }));
+      if (unsure) rankCell.appendChild(el('span', { class: 'unsure', text: '?', title: 'Not placed by votes yet' }));
       const cls = [r.games < 3 ? 'low-conf' : '', isOwn(r.t.team_number) ? 'us' : ''].join(' ').trim();
       body.appendChild(el('tr', cls ? { class: cls } : null, [
         rankCell,
@@ -1187,6 +1246,7 @@
   function renderSetup() {
     $('ownTeam').value = setup.ownTeam === null ? '' : setup.ownTeam;
     $('usePrior').checked = !!setup.usePrior;
+    $('sortTop').value = String(setup.sortTop || '24');
     const focusMode = setup.clickMode === 'focus';
     $('modeDnp').className = focusMode ? '' : 'on-dnp';
     $('modeFocus').className = focusMode ? 'on-focus' : '';
@@ -1250,6 +1310,7 @@
     $('ownTeam').focus();
   });
   $('usePrior').addEventListener('change', () => { setup.usePrior = $('usePrior').checked; saveSetup(); });
+  $('sortTop').addEventListener('change', () => { setup.sortTop = $('sortTop').value; saveSetup(); current = null; });
   function setMode(m) { setup.clickMode = m; saveSetup(); renderSetup(); }
   $('modeDnp').addEventListener('click', () => setMode('dnp'));
   $('modeFocus').addEventListener('click', () => setMode('focus'));
