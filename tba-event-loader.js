@@ -34,12 +34,23 @@
   }
   function statsFrom(oprs, coprs) {
     return {
+      all: coprs || {},  // EVERY point breakdown TBA has this season ({ name: { frcN: value } }), whatever the game
       opr: (oprs && oprs.oprs) || {},
       auto_fuel: pickCopr(coprs, 'hubautofuel'),
       teleop_fuel: pickCopr(coprs, 'hubteleopfuel'),
       auto_tower: pickCopr(coprs, 'autotowerpoints'),
       endgame_tower: pickCopr(coprs, 'endgametowerpoints'),
     };
+  }
+
+  // One team's point breakdowns: { "Total Auto Points": 27.3, ... } (only the ones TBA has for it).
+  function teamBreakdowns(all, teamKey) {
+    const out = {};
+    for (const name in (all || {})) {
+      const v = round2((all[name] || {})[teamKey]);
+      if (v !== null) out[name] = v;
+    }
+    return out;
   }
 
   // Runs jobs a few at a time so we don't flood TBA with requests.
@@ -87,12 +98,16 @@
       byEvent[k] = { stats: statsFrom(oprs, coprs), hist: history(matches) };
       progress('Loading stats from earlier events… ' + (++done) + ' / ' + thisKeys.length);
     });
-    const stats = { opr: {}, auto_fuel: {}, teleop_fuel: {}, auto_tower: {}, endgame_tower: {} };
+    const stats = { opr: {}, auto_fuel: {}, teleop_fuel: {}, auto_tower: {}, endgame_tower: {}, all: {} };
     const hist = {};
     for (const team in thisSeason) {
       const ev = byEvent[thisSeason[team]];
       if (!ev) continue;
-      for (const s in stats) stats[s][team] = ev.stats[s][team];
+      for (const s in stats) {
+        if (s === 'all') {
+          for (const name in ev.stats.all) (stats.all[name] = stats.all[name] || {})[team] = ev.stats.all[name][team];
+        } else stats[s][team] = ev.stats[s][team];
+      }
       hist[team] = ev.hist[team] || [];
     }
 
@@ -207,6 +222,7 @@
         prev_pct: prev ? prev.pct : null,
         prev_z: prev ? round2(prev.z) : null,
         photo_url: photos[t.key] || null,
+        coprs: teamBreakdowns(stats.all, t.key),
       };
     }).sort((a, b) => a.team_number - b.team_number);
 

@@ -1071,7 +1071,7 @@
       if (enough && (idx === 0 || tiers[idx] !== tiers[idx - 1])) {
         body.appendChild(el('tr', { class: 'tier' }, [el('td', { colspan: '10', text: 'Tier ' + tiers[idx] })]));
       }
-      if (idx === st.goal && st.goal < list.length) {
+      if (st.fully && idx === st.goal && st.goal < list.length) { // only once sorting is finished
         body.appendChild(el('tr', { class: 'cutoff' }, [el('td', { colspan: '10',
           text: '— Top ' + st.goal + ' cutoff — teams below only need to be shown below #' + st.goal + ', not sorted exactly' })]));
       }
@@ -1153,7 +1153,7 @@
     const cols = head.length;
     const rows = [el('tr', null, head.map((h, k) => el('th', { class: (k >= 4 && k < 6 + keyStats.length) ? 'num' : (h === 'Notes' ? 'notes-col' : ''), text: h })))];
     list.forEach((r, idx) => {
-      if (idx === st.goal && st.goal < list.length) {
+      if (st.fully && idx === st.goal && st.goal < list.length) { // only once sorting is finished
         rows.push(el('tr', { class: 'cut' }, [el('td', { colspan: String(cols), text: '— Top ' + st.goal + ' cutoff — below this line is not sorted exactly —' })]));
       }
       if (enough && (idx === 0 || tiers[idx] !== tiers[idx - 1])) {
