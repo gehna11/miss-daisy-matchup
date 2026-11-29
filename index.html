@@ -221,6 +221,18 @@
   .h2h-result { margin-top: 10px; font-size: 18px; }
   .h2h-result .big { font-size: 26px; font-weight: 800; }
 
+  .b-sel { max-width: 260px; }
+  .b-summary { display: flex; gap: 22px; align-items: baseline; flex-wrap: wrap; margin: 6px 0 10px; }
+  .b-summary .big { font-size: 30px; font-weight: 800; }
+  .b-warn { color: var(--dnp-text); font-weight: 700; }
+  table.rank td.ok { color: var(--ok); font-weight: 700; }
+  table.rank td.gap { color: var(--down); font-weight: 700; }
+  table.rank tr.weakest td { background: var(--dnp); }
+  .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--btn); margin: 1px 3px 1px 0; }
+  .b-list { margin: 4px 0 0 18px; padding: 0; }
+  .b-list li { margin: 3px 0; }
+  .b-sub { margin: 14px 0 4px; font-size: 16px; }
+
   /* ---------- Printable picklist (only shows when printing) ---------- */
   #printArea { display: none; }
   @media print {
@@ -459,6 +471,29 @@
         <button class="primary" id="btnLabRun">▶ Run simulation</button>
       </div>
       <div class="low-conf" id="labNote"></div>
+    </div>
+
+    <div class="panel lab-panel builder">
+      <h3 class="lab-h">Alliance Builder</h3>
+      <p class="low-conf">Pick our two partners and see the predicted score, where the alliance is weak, and which swaps would help.
+        It updates as teams are marked <b>Taken</b> / <b>Ours</b> (here, on the Pick Board or in Live Draft).</p>
+      <div class="form-row">
+        <label class="lbl" for="bCap">Captain</label><select id="bCap" class="lab-select b-sel"></select>
+        <label class="lbl" for="bP1">Partner 1</label><select id="bP1" class="lab-select b-sel"></select>
+        <label class="lbl" for="bP2">Partner 2</label><select id="bP2" class="lab-select b-sel"></select>
+      </div>
+      <div class="form-row">
+        <label class="lbl" for="bBench">Compare against</label>
+        <select id="bBench" class="lab-select">
+          <option value="strongest">Strongest alliance we'd likely face</option>
+          <option value="top3">Average of the top 3 other alliances</option>
+          <option value="custom">Alliance I type in…</option>
+        </select>
+        <span id="bCustomWrap" class="hidden">
+          <input class="field h2h-in" id="bC1"><input class="field h2h-in" id="bC2"><input class="field h2h-in" id="bC3">
+        </span>
+      </div>
+      <div id="builderOut"></div>
     </div>
 
     <div class="panel lab-panel">
@@ -1815,6 +1850,7 @@
     labResult = { mu, sigma, ourIdx, ourSeed, autoSeed, combos, alliances: (combos[0] || {}).alliances || alliances,
                   final: combos[0] ? labPlayoffs(combos[0].alliances, mu, sigma, LAB_SIMS_FINAL) : final, useVotes, poolN, oursMarked };
     renderLabResults();
+    renderBuilder();
   }
 
   const pctText = p => (p >= 0.995 ? '>99' : p < 0.005 ? '<1' : Math.round(p * 100)) + '%';
@@ -1892,6 +1928,237 @@
         + 'Playoff matches swing about twice as much, so an upset is more likely there.' }));
   }
 
+  // ---------- Alliance Builder ----------
+  // Our captain + 2 partners → predicted score by game phase, compared with a benchmark alliance, plus
+  // the swaps that would help most and role checks (defense, reliability, robot fit) when scouting data has them.
+
+  // The main points number for each game phase (auto / teleop / endgame), whatever this season's game is.
+  function phaseStats() {
+    if (BREAKDOWNS.length) {
+      return [0, 1, 2].map(ph => {
+        const pts = BREAKDOWNS.filter(b => b.phase === ph && b.isPoints).sort((a, b) => b.sd - a.sd)[0]
+                 || BREAKDOWNS.filter(b => b.phase === ph).sort((a, b) => b.sd - a.sd)[0];
+        return pts ? { name: ['Auto', 'Teleop', 'Endgame'][ph], label: pts.label, get: t => bd(t, pts.name) } : null;
+      }).filter(Boolean);
+    }
+    const out = [];
+    if (teams.some(t => t.auto_fuel_avg != null)) out.push({ name: 'Auto', label: 'Auto fuel', get: t => t.auto_fuel_avg });
+    if (teams.some(t => t.teleop_fuel_avg != null)) out.push({ name: 'Teleop', label: 'Teleop fuel', get: t => t.teleop_fuel_avg });
+    if (teams.some(t => t.endgame_climb_exp != null || t.endgame_climb_pts != null))
+      out.push({ name: 'Endgame', label: 'Endgame climb pts', get: t => t.endgame_climb_exp ?? t.endgame_climb_pts });
+    return out;
+  }
+
+  function labBasics() {
+    const mu = labStrengths($('labSource').value === 'votes');
+    const sigma = labNoise();
+    const ourIdx = teams.findIndex(t => isOwn(t.team_number));
+    const auto = (() => { const o = labSeedOrder(mu, -1, null); return ourIdx >= 0 ? o.indexOf(ourIdx) + 1 : null; })();
+    const ourSeed = $('labSeed').value === 'auto' || !$('labSeed').value ? Math.min(8, auto || 8) : Number($('labSeed').value);
+    return { mu, sigma, ourIdx, ourSeed, seedOrder: labSeedOrder(mu, ourIdx, ourIdx >= 0 ? ourSeed : null) };
+  }
+
+  const isTaken = i => setup.draft[String(teams[i].team_number)] === 'taken';
+  const teamOpt = (i, extra) => el('option', { value: String(i), text: teams[i].team_number + '  ' + teams[i].team_name + (extra || '') });
+
+  function builderDefaults(ourIdx, mu) {
+    setup.builder = setup.builder || {};
+    const b = setup.builder;
+    const byNum = n => teams.findIndex(t => t.team_number === n);
+    let cap = b.cap != null ? byNum(b.cap) : -1;
+    if (cap < 0) cap = ourIdx >= 0 ? ourIdx : teams.map((t, i) => i).sort((x, y) => mu[y] - mu[x])[0];
+    // Partners: "Ours" marks from Live Draft win; then the saved choice; then the best plan from the simulation; then the strongest left.
+    const ours = teams.map((t, i) => i).filter(i => setup.draft[String(teams[i].team_number)] === 'ours' && i !== cap);
+    const best = labResult && labResult.combos && labResult.combos[0];
+    const strongest = teams.map((t, i) => i).filter(i => i !== cap && !isDnp(teams[i].team_number) && !isTaken(i)).sort((x, y) => mu[y] - mu[x]);
+    const pick = (k, saved, fromSim) => {
+      if (ours[k] != null) return ours[k];
+      const s = saved != null ? byNum(saved) : -1;
+      if (s >= 0 && s !== cap) return s;
+      if (fromSim != null) return fromSim;
+      return strongest[k];
+    };
+    let p1 = pick(0, b.p1, best ? best.A : null), p2 = pick(1, b.p2, best ? best.B : null);
+    if (p2 === p1) p2 = strongest.find(i => i !== p1);
+    return { cap, p1, p2 };
+  }
+
+  function renderBuilder() {
+    const out = $('builderOut'); if (!out) return;
+    const B = labBasics();
+    const { mu, ourIdx } = B;
+    const sigmaP = B.sigma * PLAYOFF_LUCK;
+    const sel = builderDefaults(ourIdx, mu);
+
+    // Fill the three team dropdowns (strongest first; taken / Do Not Pick are labelled)
+    const order = teams.map((t, i) => i).sort((x, y) => mu[y] - mu[x]);
+    [['bCap', sel.cap], ['bP1', sel.p1], ['bP2', sel.p2]].forEach(([id, val]) => {
+      const s = $(id); s.replaceChildren();
+      order.forEach(i => s.appendChild(teamOpt(i, isOwn(teams[i].team_number) ? '  (US)' : isTaken(i) ? '  (taken)' : isDnp(teams[i].team_number) ? '  (do not pick)' : '')));
+      s.value = String(val);
+    });
+    const ally = [sel.cap, sel.p1, sel.p2];
+    const phases = phaseStats();
+    const sumMu = a => a.reduce((s, i) => s + mu[i], 0);
+    const sumPh = (a, ph) => a.reduce((s, i) => s + (ph.get(teams[i]) || 0), 0);
+
+    // Benchmark: from a simulated alliance selection with OUR alliance fixed to these three robots.
+    const benchMode = $('bBench').value;
+    $('bCustomWrap').classList.toggle('hidden', benchMode !== 'custom');
+    let bench = null, benchName = '';
+    if (benchMode === 'custom') {
+      const ids = ['bC1', 'bC2', 'bC3'].map(id => teams.findIndex(t => t.team_number === parseInt($(id).value, 10)));
+      if (!ids.includes(-1)) { bench = { teams: ids, S: sumMu(ids), ph: phases.map(p => sumPh(ids, p)) }; benchName = ids.map(i => teams[i].team_number).join('-'); }
+    } else {
+      const seedOrder = labSeedOrder(mu, sel.cap, ourIdx >= 0 && sel.cap === ourIdx ? B.ourSeed : 1);
+      const alliances = labDraft(mu, seedOrder, sel.cap, round => round === 1 ? sel.p1 : sel.p2, () => true)
+        .filter(a => !a.includes(sel.cap) && !a.includes(sel.p1) && !a.includes(sel.p2));
+      const ranked = alliances.map(a => ({ a, S: sumMu(a) })).sort((x, y) => y.S - x.S);
+      if (benchMode === 'strongest' && ranked[0]) {
+        bench = { teams: ranked[0].a, S: ranked[0].S, ph: phases.map(p => sumPh(ranked[0].a, p)) };
+        benchName = 'strongest likely opponent (' + ranked[0].a.map(i => teams[i].team_number).join('-') + ')';
+      } else if (ranked.length) {
+        const top = ranked.slice(0, 3);
+        bench = { teams: null, S: avg(top.map(x => x.S)), ph: phases.map(p => avg(top.map(x => sumPh(x.a, p)))) };
+        benchName = 'average of the top 3 other alliances';
+      }
+    }
+
+    out.replaceChildren();
+    // Warnings: a chosen partner is taken / on Do Not Pick / duplicated
+    const warns = [];
+    if (new Set(ally).size < 3) warns.push('Pick 3 different robots.');
+    [sel.p1, sel.p2].forEach(i => {
+      if (isTaken(i)) warns.push(teams[i].team_number + ' was taken by another alliance. Pick someone else (see suggestions below).');
+      else if (isDnp(teams[i].team_number)) warns.push(teams[i].team_number + ' is on our Do Not Pick list.');
+    });
+    warns.forEach(w => out.appendChild(el('div', { class: 'b-warn', text: '⚠️ ' + w })));
+
+    const S = sumMu(ally);
+    const win = bench ? normCdf((S - bench.S) / (sigmaP * Math.SQRT2)) : null;
+    out.appendChild(el('div', { class: 'b-summary' }, [
+      el('div', null, [el('div', { class: 'low-conf', text: 'Predicted alliance score' }), el('div', { class: 'big', text: String(Math.round(S)) })]),
+      bench ? el('div', null, [el('div', { class: 'low-conf', text: 'Win chance vs. ' + benchName + ' (playoff match)' }), el('div', { class: 'big', text: pctText(win) })]) : el('div', { class: 'low-conf', text: 'Type 3 team numbers to compare against.' }),
+      bench ? el('div', null, [el('div', { class: 'low-conf', text: 'Their predicted score' }), el('div', { class: 'big', text: String(Math.round(bench.S)) })]) : el('span'),
+    ]));
+
+    // Phase table: who adds what, vs. the benchmark
+    let weakest = null;
+    if (phases.length) {
+      const rows = [el('tr', null, ['Phase', 'Our alliance', ...ally.map(i => String(teams[i].team_number)), bench ? 'Benchmark' : '', bench ? 'Difference' : '']
+        .map((h, k) => el('th', { class: k >= 1 ? 'num' : '', text: h })))];
+      phases.forEach((p, k) => {
+        const ours = sumPh(ally, p), diff = bench ? ours - bench.ph[k] : 0;
+        const gap = bench && diff < -Math.max(3, 0.05 * Math.abs(bench.ph[k]));
+        if (gap && (!weakest || diff < weakest.diff)) weakest = { k, diff, p };
+        rows.push(el('tr', { 'data-k': String(k) }, [
+          el('td', { text: p.name + ' (' + p.label + ')' }), el('td', { class: 'num', text: fmt1(ours) }),
+          ...ally.map(i => el('td', { class: 'num', text: fmt1(p.get(teams[i])) })),
+          el('td', { class: 'num', text: bench ? fmt1(bench.ph[k]) : '' }),
+          el('td', { class: 'num ' + (bench ? (gap ? 'gap' : 'ok') : ''), text: bench ? (diff >= 0 ? '+' : '') + diff.toFixed(1) + (gap ? ' ⚠️' : ' ✅') : '' }),
+        ]));
+      });
+      const tbl = el('table', { class: 'rank' }, [el('tbody', null, rows)]);
+      if (weakest) tbl.querySelector('tr[data-k="' + weakest.k + '"]').classList.add('weakest');
+      out.appendChild(el('div', { class: 'table-wrap' }, [tbl]));
+      out.appendChild(el('div', { class: 'low-conf', text: 'Phase numbers are TBA\'s estimates of points each robot adds. The total also counts the rest of the game' +
+        ($('labSource').value === 'votes' && votes.length ? ' and your votes' : '') + ', so phases may not add up exactly.' }));
+    }
+
+    // Swap suggestions: try every available robot in each partner slot
+    if (bench) {
+      const cands = teams.map((t, i) => i).filter(i => !ally.includes(i) && !isTaken(i) && !isDnp(teams[i].team_number) && !isOwn(teams[i].team_number) &&
+                                                   !(bench.teams && bench.teams.includes(i)));
+      const swaps = [];
+      [1, 2].forEach(slot => cands.forEach(c => {
+        const nAlly = ally.slice(); nAlly[slot] = c;
+        const nS = sumMu(nAlly), nWin = normCdf((nS - bench.S) / (sigmaP * Math.SQRT2));
+        swaps.push({ slot, out: ally[slot], c, gain: nWin - win, nWin,
+                     phaseGain: phases.map(p => (p.get(teams[c]) || 0) - (p.get(teams[ally[slot]]) || 0)) });
+      }));
+      // Which robots would realistically still be there at our 1st / 2nd pick (from the simulated selection)?
+      const likely = { 1: null, 2: null };
+      if (sel.cap === ourIdx && ourIdx >= 0) {
+        const so = labSeedOrder(mu, ourIdx, B.ourSeed);
+        labDraft(mu, so, ourIdx, (round, avail) => { likely[round] = new Set(avail); return round === 1 ? sel.p1 : sel.p2; }, () => true);
+      }
+      swaps.forEach(s => { s.likely = !likely[s.slot] || likely[s.slot].has(s.c); });
+      const best = swaps.filter(s => s.gain > 0.005).sort((a, b) => (b.likely - a.likely) || (b.gain - a.gain));
+      const seen = new Set(); const top = [];
+      for (const s of best) { if (seen.has(s.c)) continue; seen.add(s.c); top.push(s); if (top.length >= 5) break; }
+      // Also the best fix for the weakest phase specifically
+      let phaseFix = null;
+      if (weakest) {
+        phaseFix = swaps.filter(s => s.phaseGain[weakest.k] > 0 && s.nWin >= win - 0.02)
+          .sort((a, b) => (b.likely - a.likely) || (b.phaseGain[weakest.k] - a.phaseGain[weakest.k]))[0] || null;
+      }
+      out.appendChild(el('h4', { class: 'b-sub', text: 'Where to improve' }));
+      const list = el('ul', { class: 'b-list' });
+      if (weakest) list.appendChild(el('li', { text: 'Weakest area: ' + weakest.p.name.toLowerCase() + ' (' + weakest.diff.toFixed(1) + ' points vs. the benchmark).' +
+        (phaseFix ? ' Best fix: swap ' + teams[phaseFix.out].team_number + ' → ' + teams[phaseFix.c].team_number + ' (' +
+          (phaseFix.phaseGain[weakest.k] >= 0 ? '+' : '') + phaseFix.phaseGain[weakest.k].toFixed(1) + ' ' + weakest.p.name.toLowerCase() +
+          ', win chance ' + pctText(phaseFix.nWin) + ')' + (phaseFix.likely ? '.' : ', but that robot will likely be picked before our turn.')
+          : ' No available robot fixes it without hurting the overall score.') }));
+      if (top.length && !top.some(s => s.likely)) list.appendChild(el('li', { text: 'Every swap that would help is likely to be picked by another alliance before our turn, so these partners are the best realistic option. ✅' }));
+      else if (phases.length) list.appendChild(el('li', { text: 'No phase is clearly behind the benchmark. ✅' }));
+      out.appendChild(list);
+
+      if (top.length) {
+        const rows = [el('tr', null, ['Swap', 'New win chance', 'Change in ' + phases.map(p => p.name.toLowerCase()).join(' / '), ''].map(h => el('th', { text: h })))];
+        top.forEach(s => {
+          const mark = el('button', { class: 'mini', text: 'Taken' });
+          mark.title = 'Mark ' + teams[s.c].team_number + ' as taken by another alliance';
+          mark.addEventListener('click', () => { setDraft(String(teams[s.c].team_number), 'taken'); renderBuilder(); });
+          const use = el('button', { class: 'mini', text: 'Use' });
+          use.addEventListener('click', () => { setup.builder = setup.builder || {}; setup.builder['p' + s.slot] = teams[s.c].team_number; saveSetup(); renderBuilder(); });
+          rows.push(el('tr', s.likely ? null : { class: 'low-conf' }, [
+            el('td', { text: teams[s.out].team_number + ' → ' + teams[s.c].team_number + '  ' + teams[s.c].team_name +
+                             (s.likely ? '' : '  (likely gone by our turn)') }),
+            el('td', null, [el('span', { class: 'pct', text: pctText(s.nWin) }), document.createTextNode('  (+' + Math.round(s.gain * 100) + ')')]),
+            el('td', { text: s.phaseGain.map(g => (g >= 0 ? '+' : '') + g.toFixed(0)).join(' / ') }),
+            el('td', null, [use, document.createTextNode(' '), mark]),
+          ]));
+        });
+        out.appendChild(el('h4', { class: 'b-sub', text: 'Best swaps available right now' }));
+        out.appendChild(el('div', { class: 'table-wrap' }, [el('table', { class: 'rank' }, [el('tbody', null, rows)])]));
+      } else {
+        out.appendChild(el('div', { class: 'low-conf', text: 'No available swap raises the win chance. This alliance is the best of what\'s left.' }));
+      }
+    }
+
+    // Role checks (only when scouting data has these fields)
+    const checks = [];
+    const vals = f => ally.map(i => teams[i][f]).filter(v => v != null && v !== '');
+    const def = vals('defense_rating');
+    if (def.length) checks.push(Math.max(...def) >= 4 ? '✅ Has a strong defense robot (best defense rating ' + Math.max(...def) + '/5).'
+      : '⚠️ No strong defense robot (best defense rating ' + Math.max(...def) + '/5). Consider a defender as the second pick.');
+    const brk = ally.filter(i => teams[i].breakdowns != null && teams[i].breakdowns >= 2);
+    if (vals('breakdowns').length) checks.push(brk.length ? '⚠️ Reliability: ' + brk.map(i => teams[i].team_number + ' broke down ' + teams[i].breakdowns + ' times').join(', ') + '.'
+      : '✅ No robot broke down more than once.');
+    const drv = vals('driver_rating');
+    if (drv.length && Math.min(...drv) <= 2) checks.push('⚠️ Driving: a robot has a driver rating of ' + Math.min(...drv) + '/5.');
+    const trench = vals('fits_under_trench');
+    if (trench.length) { const n = trench.filter(v => /yes/i.test(v)).length; checks.push((n >= 2 ? '✅ ' : '⚠️ ') + n + ' of 3 robots fit under the trench.'); }
+    const climbs = vals('max_climb');
+    if (climbs.length) { const hi = climbs.filter(v => v === 'L3' || v === 'L2').length; checks.push((hi >= 2 ? '✅ ' : '⚠️ ') + hi + ' of 3 robots can climb L2 or higher.'); }
+    const roles = vals('primary_role');
+    if (roles.length && roles.every(r => r === roles[0])) checks.push('⚠️ All three robots play the same role (' + roles[0] + ').');
+    const notes = ally.filter(i => teams[i].scout_notes).map(i => teams[i].team_number + ': ' + teams[i].scout_notes);
+    out.appendChild(el('h4', { class: 'b-sub', text: 'Role checks' }));
+    if (checks.length) { const ul = el('ul', { class: 'b-list' }); checks.forEach(c => ul.appendChild(el('li', { text: c }))); out.appendChild(ul); }
+    else out.appendChild(el('div', { class: 'low-conf', text: 'Defense, reliability and robot-fit checks need our pit and match scouting data, which isn\'t connected yet (TBA can\'t measure defense). Switch to the sample data to see how they\'ll look.' }));
+    if (notes.length) { const ul = el('ul', { class: 'b-list' }); notes.forEach(n => ul.appendChild(el('li', { class: 'low-conf', text: 'Scout notes: ' + n }))); out.appendChild(ul); }
+  }
+
+  ['bCap', 'bP1', 'bP2'].forEach((id, k) => $(id).addEventListener('change', () => {
+    setup.builder = setup.builder || {};
+    setup.builder[['cap', 'p1', 'p2'][k]] = teams[Number($(id).value)].team_number;
+    saveSetup(); renderBuilder();
+  }));
+  $('bBench').addEventListener('change', renderBuilder);
+  ['bC1', 'bC2', 'bC3'].forEach(id => $(id).addEventListener('input', renderBuilder));
+  $('labSource').addEventListener('change', renderBuilder);
+
   function renderLab() {
     // Seed choices: auto (from qual rank) or a what-if seed 1-8
     if (!$('labSeed').options.length) {
@@ -1901,6 +2168,7 @@
       if (!$('labPool').value) $('labPool').value = '24';
     }
     if (!labResult) { $('labCombosNote').textContent = 'Running…'; setTimeout(runLab, 30); }
+    renderBuilder(); // always fresh: picks up Taken / Ours marks made on other tabs
   }
   $('btnLabRun').addEventListener('click', () => { $('labCombosNote').textContent = 'Running…'; setTimeout(runLab, 30); });
   ['h2hR1', 'h2hR2', 'h2hR3', 'h2hB1', 'h2hB2', 'h2hB3'].forEach(id => $(id).addEventListener('input', renderH2H));
