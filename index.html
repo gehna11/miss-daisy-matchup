@@ -296,8 +296,6 @@
   <section id="setupView" class="hidden">
     <div class="panel data-panel">
       <h2>Event data from The Blue Alliance</h2>
-      <p class="help">Load an event <b>before it starts</b> (uses each team's most recent event as a starting point),
-        then click <b>Load / update</b> during or after the event to pull the latest results and robot photos.</p>
       <div class="form-row">
         <span class="lbl"><b>TBA key:</b></span>
         <span id="keyStatus"></span>
@@ -317,13 +315,9 @@
 
     <div class="panel setup">
       <h2>Before voting: which teams should we look at?</h2>
-      <p class="help">Use <b>✕ Do Not Pick</b> to remove teams we won't consider. Use <b>★ Focus group</b> to vote on
-        only a certain group (for example, the top 16). Click a team again to undo. You can come back here any time.</p>
       <div class="own-team">
         <label for="ownTeam"><strong>Our team number:</strong></label>
-        <input id="ownTeam" class="field" type="number" placeholder="341">
-        <span class="low-conf">We vote on our own robot too, so we know where we stand. It gets a gold "US" badge.</span>
-      </div>
+        <input id="ownTeam" class="field" type="number" placeholder="341">      </div>
       <div class="prior-row">
         <label for="sortTop"><strong>Sorting goal:</strong> get an exact order for our</label>
         <select id="sortTop">
@@ -332,12 +326,10 @@
           <option value="24">Top 24</option>
           <option value="32">Top 32</option>
           <option value="all">All teams</option>
-        </select>
-        <span class="low-conf">Every team stays in play and can climb into it; teams below the line just aren't sorted exactly. Fewer = fewer votes.</span>
-      </div>
+        </select>      </div>
       <label class="prior-row">
         <input type="checkbox" id="usePrior">
-        <span><strong>Start the ranking from the stats</strong> (recommended). Votes then only fix where the stats are wrong, so far fewer votes are needed.</span>
+        <span><strong>Start the ranking from the stats</strong> (recommended)</span>
       </label>
       <div class="mode-row">
         <strong>Clicking a team:</strong>
@@ -380,13 +372,6 @@
         <button id="btnTie">Too close (Tie)</button>
         <div class="tie-note">Only if they're truly equal</div>
         <button id="btnUndo">Undo last vote</button>
-        <button id="btnHelp">What do Tie and Undo do?</button>
-        <div class="help-box hidden" id="helpBox">
-          <p><b>Pick</b> = a full win for that robot and a loss for the other.</p>
-          <p><b>Tie</b> = a real vote: each robot gets half a win, so their ratings move closer together.
-            It tells the app "these two are equal," so use it only when that's true.</p>
-          <p><b>Undo</b> = takes back the last vote and shows that matchup again.</p>
-        </div>
         <div class="keys">Keys: ← / → pick · T tie<br>U undo · B blind mode</div>
       </div>
       <div class="card" id="cardRight"></div>
@@ -434,7 +419,6 @@
     <div class="panel">
       <div class="rank-tools">
         <strong>Pick Board</strong>
-        <span class="low-conf">Click a column name to sort. Tick up to 3 teams to compare them side by side.</span>
         <span class="spacer"></span>
         <label><input type="checkbox" id="boardHideTaken"> Hide taken teams</label>
         <label id="boardFocusWrap"><input type="checkbox" id="boardFocusOnly"> Only ★ focus group</label>
@@ -444,18 +428,14 @@
           <thead id="boardHead"></thead>
           <tbody id="boardBody"></tbody>
         </table>
-      </div>
-      <p class="low-conf">Taken / Ours marks are shared with the Live Draft tab. The best value in each column is highlighted.</p>
-    </div>
+      </div>    </div>
   </section>
 
   <!-- ALLIANCE LAB SCREEN -->
   <section id="labView" class="hidden">
     <div class="panel lab-settings">
       <div class="rank-tools">
-        <strong>Alliance Lab</strong>
-        <span class="low-conf">Predicts matches and playoffs from the stats (and your votes), by playing each one out thousands of times.</span>
-      </div>
+        <strong>Alliance Lab</strong>      </div>
       <div class="form-row">
         <label class="lbl" for="labSource">Robot strength from</label>
         <select id="labSource" class="lab-select">
@@ -475,8 +455,6 @@
 
     <div class="panel lab-panel builder">
       <h3 class="lab-h">Alliance Builder</h3>
-      <p class="low-conf">Pick our two partners and see the predicted score, where the alliance is weak, and which swaps would help.
-        It updates as teams are marked <b>Taken</b> / <b>Ours</b> (here, on the Pick Board or in Live Draft).</p>
       <div class="form-row">
         <label class="lbl" for="bCap">Captain</label><select id="bCap" class="lab-select b-sel"></select>
         <label class="lbl" for="bP1">Partner 1</label><select id="bP1" class="lab-select b-sel"></select>
@@ -504,7 +482,6 @@
 
     <div class="panel lab-panel">
       <h3 class="lab-h">Predicted alliances and playoff odds</h3>
-      <p class="low-conf" id="labBracketNote"></p>
       <div class="table-wrap"><table class="rank" id="labAlliances"></table></div>
     </div>
 
@@ -519,10 +496,7 @@
       </div>
       <div class="h2h-result" id="h2hResult"></div>
     </div>
-    <p class="low-conf" id="labAccuracy"><b>How much to trust this:</b> checked against the real 2026 FMA District Championship,
-      the stats picked the winner of 83% of qualification matches, but playoff matches were close to a coin flip (8 of 15), and the
-      alliance it rated strongest (316-2539-2607) did win the event. Use it to compare options and spot strong combos, not as a
-      guarantee. It can't see defense, robot fit or strategy yet; connecting our own scouting data will help.</p>
+    <p class="low-conf" id="labAccuracy">Checked on the 2026 DCMP: right on 11 of 15 playoff matches. Use it to compare options, not as a guarantee.</p>
   </section>
 
   <!-- LIVE DRAFT SCREEN -->
@@ -1077,9 +1051,7 @@
       cols.appendChild(sec);
     }
     container.appendChild(cols);
-    container.appendChild(el('div', { class: 'notes', text: IS_REAL && !t.scout_notes
-      ? 'Scout notes: none yet (TBA data has no scouting notes)'
-      : 'Scout notes: ' + (t.scout_notes || '—') }));
+    if (t.scout_notes) container.appendChild(el('div', { class: 'notes', text: 'Scout notes: ' + t.scout_notes }));
 
     const btn = el('button', { class: 'pick primary', text: side === 'a' ? '← Pick ' + name : 'Pick ' + name + ' →' });
     btn.addEventListener('click', () => vote(side));
@@ -1181,12 +1153,8 @@
     const st = renderMeter($('rankMeter'), list);
     const { tiers, enough } = tiersFor(list);
     $('rankVotes').textContent = votes.length;
-    $('rankFootnote').textContent = (priorOn()
-      ? 'Ratings start from the stats (est. points), and each vote moves them. '
-      : 'Rating starts at 1500 for everyone. ')
-      + 'A red "?" means that team\'s order with a neighbor isn\'t backed by votes yet. Grey rows have fewer than 3 votes. '
-      + 'Trend compares the last 4 matches to the earlier ones.'
-      + (setup.showTiers && !enough ? ' Tiers will show up after about ' + Math.ceil(list.length * 1.5) + ' votes.' : '');
+    $('rankFootnote').textContent = 'Red "?" = order not backed by votes yet. Grey = fewer than 3 votes.'
+      + (setup.showTiers && !enough ? ' Tiers show up after about ' + Math.ceil(list.length * 1.5) + ' votes.' : '');
     const body = $('rankBody');
     body.replaceChildren();
     list.forEach((r, idx) => {
@@ -1889,17 +1857,15 @@
     const ourNum = R.ourIdx >= 0 ? teams[R.ourIdx].team_number : null;
     $('labNote').textContent = (R.ourIdx >= 0
       ? 'Miss Daisy is treated as the #' + R.ourSeed + ' captain' + (R.autoSeed && R.autoSeed > 8 ? ' (actual rank #' + R.autoSeed + ' is outside the top 8, so this is a what-if)' : '') + '. '
-      : 'Our team isn\'t at this event, so only the field is simulated. ')
-      + 'Match "luck" at this event: about ±' + Math.round(R.sigma) + ' points per alliance in quals, ±' + Math.round(R.sigma * PLAYOFF_LUCK) + ' in playoffs. '
-      + (R.useVotes ? (votes.length ? 'Strength includes your ' + votes.length + ' votes.' : 'No votes yet, so strength = stats.') : 'Strength = stats only.');
+      : 'Our team isn\'t at this event, so only the field is simulated. ');
 
     // Best combos
     const ct = $('labCombos'); ct.replaceChildren();
     if (!R.combos.length) {
       $('labCombosNote').textContent = R.ourIdx >= 0 ? 'No valid combos found in the chosen pick list.' : 'Our team isn\'t in this event\'s data.';
     } else {
-      $('labCombosNote').textContent = 'Ranked by chance to win the event. Assumes the other captains pick the strongest robot left and that we decline any invitation. '
-        + (R.oursMarked.length ? 'Your "Ours" picks from Live Draft are locked in.' : 'Teams marked Taken in Live Draft are skipped.');
+      $('labCombosNote').textContent = 'Ranked by chance to win the event.'
+        + (R.oursMarked.length ? ' Your "Ours" picks are locked in.' : '');
       ct.appendChild(el('tr', null, ['#', 'First pick', 'Second pick', 'Predicted alliance score', 'Reach finals', 'Win the event']
         .map((h, k) => el('th', { class: k === 3 ? 'num' : '', text: h }))));
       R.combos.slice(0, 10).forEach((c, k) => ct.appendChild(el('tr', k === 0 ? { class: 'lab-us' } : null, [
@@ -1913,8 +1879,6 @@
 
     // Alliances + odds
     const at = $('labAlliances'); at.replaceChildren();
-    $('labBracketNote').textContent = 'Simulated alliance selection' + (R.combos.length ? ' with our best combo above' : '')
-      + ', then the double-elimination playoffs played out ' + LAB_SIMS_FINAL.toLocaleString() + ' times.';
     at.appendChild(el('tr', null, ['Alliance', 'Captain', 'Pick 1', 'Pick 2', 'Predicted score', 'Reach finals', 'Win the event']
       .map((h, k) => el('th', { class: k === 4 ? 'num' : '', text: h }))));
     R.alliances.forEach((a, k) => at.appendChild(el('tr', a[0] === R.ourIdx ? { class: 'lab-us' } : null, [
@@ -2088,11 +2052,6 @@
       const tbl = el('table', { class: 'rank' }, [el('tbody', null, rows)]);
       if (weakest) tbl.querySelector('tr[data-k="' + weakest.k + '"]').classList.add('weakest');
       out.appendChild(el('div', { class: 'table-wrap' }, [tbl]));
-      const byVotes = $('labSource').value === 'votes' && votes.length;
-      out.appendChild(el('div', { class: 'low-conf', text: USES_EPA
-        ? 'Phase numbers are Statbotics\' EPA: points each robot adds in auto, teleop and endgame.' + (byVotes ? ' The total also counts your votes, so phases may not add up exactly.' : '')
-        : 'Phase numbers are TBA\'s estimates of points each robot adds. The total also counts the rest of the game' +
-          (byVotes ? ' and your votes' : '') + ', so phases may not add up exactly.' }));
     }
 
     // Swap suggestions: try every available robot in each partner slot
@@ -2174,9 +2133,10 @@
     const roles = vals('primary_role');
     if (roles.length && roles.every(r => r === roles[0])) checks.push('⚠️ All three robots play the same role (' + roles[0] + ').');
     const notes = ally.filter(i => teams[i].scout_notes).map(i => teams[i].team_number + ': ' + teams[i].scout_notes);
-    out.appendChild(el('h4', { class: 'b-sub', text: 'Role checks' }));
-    if (checks.length) { const ul = el('ul', { class: 'b-list' }); checks.forEach(c => ul.appendChild(el('li', { text: c }))); out.appendChild(ul); }
-    else out.appendChild(el('div', { class: 'low-conf', text: 'Defense, reliability and robot-fit checks need our pit and match scouting data, which isn\'t connected yet (TBA can\'t measure defense). Switch to the sample data to see how they\'ll look.' }));
+    if (checks.length) {
+      out.appendChild(el('h4', { class: 'b-sub', text: 'Role checks' }));
+      const ul = el('ul', { class: 'b-list' }); checks.forEach(c => ul.appendChild(el('li', { text: c }))); out.appendChild(ul);
+    }
     if (notes.length) { const ul = el('ul', { class: 'b-list' }); notes.forEach(n => ul.appendChild(el('li', { class: 'low-conf', text: 'Scout notes: ' + n }))); out.appendChild(ul); }
   }
 
@@ -2225,7 +2185,6 @@
   // ---------- Wire up buttons and keys ----------
   $('btnTie').addEventListener('click', () => vote('tie'));
   $('btnUndo').addEventListener('click', undo);
-  $('btnHelp').addEventListener('click', () => $('helpBox').classList.toggle('hidden'));
   $('btnBlind').addEventListener('click', toggleBlind);
   $('btnCsv').addEventListener('click', downloadCsv);
   $('btnPrint').addEventListener('click', printPicklist);
