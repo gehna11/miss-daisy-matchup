@@ -10,4 +10,8 @@ window.APP_SETTINGS = {
 
   // District used by the "Show this season's events" button.
   district: 'fma',
+
+  // Where EPA numbers come from (Statbotics). The official site was down in late 2026, so this is a
+  // community copy with the same data. To go back to the official one: 'https://api.statbotics.io/v3'
+  statboticsUrl: 'https://api-statbotics.iterativerefinement.com/v3',
 };

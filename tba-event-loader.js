@@ -201,9 +201,18 @@
     ((rankings && rankings.rankings) || []).forEach(r => { rk[r.team_key] = r; });
     const photos = await teamPhotos(teams, info.year, apiKey, progress);
 
+    // EPA from Statbotics (js/statbotics-loader.js). If it can't be reached, everything still works on TBA data.
+    let epa = {}, epaError = null;
+    if (window.STATBOTICS) {
+      progress('Loading EPA from Statbotics…');
+      try { epa = await window.STATBOTICS.eventEpa(key, options.statboticsUrl); }
+      catch (e) { epa = {}; epaError = e.message; }
+    }
+
     const rows = teams.map(t => {
       const r = rk[t.key];
       const prev = prevStanding[t.key];
+      const sb = epa[t.key] || {};
       return {
         team_number: t.team_number,
         team_name: t.nickname || '',
@@ -223,12 +232,20 @@
         prev_z: prev ? round2(prev.z) : null,
         photo_url: photos[t.key] || null,
         coprs: teamBreakdowns(stats.all, t.key),
+        epa: sb.epa ?? null,
+        epa_auto: sb.auto ?? null,
+        epa_teleop: sb.teleop ?? null,
+        epa_endgame: sb.endgame ?? null,
+        epa_preseason: !!sb.preseason,
       };
     }).sort((a, b) => a.team_number - b.team_number);
 
+    const nEpa = rows.filter(r => r.epa !== null).length;
     return {
-      eventKey: key, name: info.name, year: info.year, source: 'The Blue Alliance', kind: 'tba', live: true,
+      eventKey: key, name: info.name, year: info.year, kind: 'tba', live: true,
+      source: nEpa ? 'The Blue Alliance + Statbotics' : 'The Blue Alliance',
       stage: hasResults ? 'results' : 'baseline', updated: Date.now(), teams: rows,
+      epaCount: nEpa, epaError,
     };
   }
 

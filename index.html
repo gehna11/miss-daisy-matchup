@@ -542,6 +542,7 @@
 <script src="settings.js"></script>
 <script src="fake-sample-data_32-teams.js"></script>
 <script src="real-data_2026-FMA-District-Championship.js"></script>
+<script src="statbotics-loader.js"></script>
 <script src="tba-event-loader.js"></script>
 <script>
 (function () {
@@ -554,6 +555,7 @@
   };
   const SETTINGS = window.APP_SETTINGS || {};
   const TBA_KEY = String(SETTINGS.tbaKey || '').trim();
+  const LOAD_OPTIONS = { statboticsUrl: SETTINGS.statboticsUrl }; // where EPA comes from (settings.js)
 
   // ---------- Which data set? ----------
   // Built-in data files add themselves to window.DATASETS. Events loaded from TBA in the app
@@ -588,7 +590,7 @@
   });
   $('dataPick').addEventListener('change', () => { store.set('robot-matchup-dataset', $('dataPick').value); location.reload(); });
   $('dataTag').textContent = !IS_REAL ? 'Made-up data'
-    : DATA.stage === 'baseline' ? 'Real data · pre-event (last-event stats)' : 'Real data · ' + (DATA.source || '');
+    : DATA.stage === 'baseline' ? 'Real data · pre-event (' + (DATA.epaCount ? 'EPA' : 'last-event stats') + ')' : 'Real data · ' + (DATA.source || '');
   $('dataTag').classList.toggle('real', IS_REAL);
 
   // ---------- Data ----------
@@ -599,6 +601,10 @@
   // Data loaded live from TBA keeps EVERY point breakdown TBA has ("coprs"), whatever the season's game,
   // so the cards adapt automatically. Older saved data only has the hand-picked 2026 numbers.
   const HAS_BREAKDOWNS = DATA.kind === 'tba' && DATA.teams.some(t => t.coprs && Object.keys(t.coprs).length);
+  // Statbotics EPA (loaded together with TBA data). When we have it, EPA is the main stat instead of OPR:
+  // on the real 2026 DCMP it picked 11 of 15 playoff winners vs 8 of 15 for OPR, and it works before an event.
+  const USES_EPA = DATA.kind === 'tba' && DATA.teams.some(t => t.epa != null);
+  const MAIN_STAT = USES_EPA ? 'EPA' : IS_REAL ? 'OPR' : 'Exp. pts';
 
   // TBA data uses different column names, so translate them to the app's names.
   function fromTba(t) {
@@ -606,7 +612,11 @@
       team_number: t.team_number, team_name: t.team_name, match_points: t.match_points,
       event_rank: t.rank, record: t.record, ranking_score: t.rs, baseline_from: t.baseline_from || null,
       baseline_season: t.baseline_season || null, prev_pct: t.prev_pct, prev_z: t.prev_z,
-      exp_pts: t.opr, photo_url: t.photo_url || '', coprs: t.coprs || null,
+      exp_pts: USES_EPA && t.epa != null ? t.epa : t.opr, opr: num(t.opr),
+      epa_auto: num(t.epa_auto), epa_teleop: num(t.epa_teleop), epa_endgame: num(t.epa_endgame),
+      // Hasn't played yet this season: its EPA is mostly last season's, so it only gets a light push.
+      prior_light: USES_EPA && t.epa != null && !!t.epa_preseason,
+      photo_url: t.photo_url || '', coprs: t.coprs || null,
     };
     if (!HAS_BREAKDOWNS) { // older data: the hand-picked 2026 numbers
       Object.assign(out, { auto_fuel_avg: t.auto_fuel, teleop_fuel_avg: t.teleop_fuel,
@@ -686,8 +696,10 @@
     const pool = (pts.length ? pts : BREAKDOWNS).slice().sort((a, b) => b.sd - a.sd);
     // First the most varied auto, teleop and endgame breakdowns (so every part of the game is covered),
     // then fill up to 6 with the most varied of the rest.
-    const pick = [0, 1, 2].map(ph => pool.find(b => b.phase === ph)).filter(Boolean);
-    for (const b of pool) { if (pick.length >= 6) break; if (!pick.includes(b)) pick.push(b); }
+    // With EPA the cards already show EPA auto / teleop / endgame, so only 3 TBA rows (keeps cards on one screen).
+    const max = USES_EPA ? 3 : 6;
+    const pick = [0, 1, 2].map(ph => pool.find(b => b.phase === ph)).filter(Boolean).slice(0, max);
+    for (const b of pool) { if (pick.length >= max) break; if (!pick.includes(b)) pick.push(b); }
     return BREAKDOWNS.filter(b => pick.includes(b)); // keep auto → teleop → endgame order
   })();
   const BOARD_BREAKDOWNS = BREAKDOWNS.slice().sort((a, b) => b.isPoints - a.isPoints || b.sd - a.sd).slice(0, 14)
@@ -764,7 +776,9 @@
     const sd = vals.length > 1 ? (Math.sqrt(avg(vals.map(v => (v - mean) ** 2))) || 1) : 1;
     const clamp = x => Math.max(-600, Math.min(600, x));
     teams.forEach((t, i) => {
-      if (t.exp_pts != null && vals.length > 1) { r[i] = 1500 + clamp(250 * (t.exp_pts - mean) / sd); g[i] = PRIOR_GAMES; }
+      if (t.exp_pts != null && vals.length > 1 && t.prior_light) { // EPA from last season only (week 1)
+        r[i] = 1500 + clamp(250 * PREV_SEASON_SHRINK * (t.exp_pts - mean) / sd); g[i] = PREV_SEASON_GAMES;
+      } else if (t.exp_pts != null && vals.length > 1) { r[i] = 1500 + clamp(250 * (t.exp_pts - mean) / sd); g[i] = PRIOR_GAMES; }
       else if (t.prev_z != null) { r[i] = 1500 + clamp(250 * PREV_SEASON_SHRINK * t.prev_z); g[i] = PREV_SEASON_GAMES; }
     });
     return { r, g };
@@ -995,7 +1009,10 @@
   // Rows whose value is missing for both robots are hidden (e.g. TBA data has no pit scouting).
   const STATS = [
     { section: 'Scoring' },
-    { label: IS_REAL ? 'Points added (OPR)' : 'Expected points', get: t => t.exp_pts, show: v => v.toFixed(1), better: 'high' },
+    { label: USES_EPA ? 'Points added (EPA)' : IS_REAL ? 'Points added (OPR)' : 'Expected points', get: t => t.exp_pts, show: v => v.toFixed(1), better: 'high' },
+    { label: 'EPA auto', get: t => t.epa_auto, show: v => v.toFixed(1), better: 'high' },
+    { label: 'EPA teleop', get: t => t.epa_teleop, show: v => v.toFixed(1), better: 'high' },
+    { label: 'EPA endgame', get: t => t.epa_endgame, show: v => v.toFixed(1), better: 'high' },
     // This season's point breakdowns from TBA (picked automatically, so they work for any game)
     ...CARD_BREAKDOWNS.map(b => ({ label: b.label + ' (est.)', get: t => bd(t, b.name), show: v => v.toFixed(1), better: 'high' })),
     { label: IS_REAL ? 'Auto fuel (est.)' : 'Auto fuel (avg)', get: t => t.auto_fuel_avg, show: v => v.toFixed(1), better: 'high' },
@@ -1253,7 +1270,7 @@
           now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · ' + votes.length + ' votes · ' + status }),
       ]),
     ]));
-    const head = ['Picked', '#', 'Team', 'Name', 'Rating', IS_REAL ? 'OPR' : 'Exp. pts']
+    const head = ['Picked', '#', 'Team', 'Name', 'Rating', MAIN_STAT]
       .concat(keyStats.map(s => s.label)).concat(hasRecord ? ['Record'] : []).concat(['Trend', 'Notes']);
     const cols = head.length;
     const rows = [el('tr', null, head.map((h, k) => el('th', { class: (k >= 4 && k < 6 + keyStats.length) ? 'num' : (h === 'Notes' ? 'notes-col' : ''), text: h })))];
@@ -1286,7 +1303,7 @@
                                               el('td', { text: setup.dnp[String(t.team_number)] || '—' })]))))]));
     }
     area.appendChild(el('div', { class: 'p-foot', text: 'Rating = from the team\'s votes, starting from the stats. ' +
-      (IS_REAL ? 'OPR and point estimates from The Blue Alliance. ' : '') + 'Trend = last 4 matches vs. earlier ones.' }));
+      (USES_EPA ? 'EPA from Statbotics; point estimates from The Blue Alliance. ' : IS_REAL ? 'OPR and point estimates from The Blue Alliance. ' : '') + 'Trend = last 4 matches vs. earlier ones.' }));
     window.print();
   }
 
@@ -1303,7 +1320,11 @@
     { key: 'team', label: 'Team', get: r => r.t.team_number, cell: r => teamCell(r.t) },
     { key: 'rating', label: 'Rating', num: true, get: r => Math.round(r.rating), better: 'high' },
     { key: 'votes', label: 'Votes', num: true, get: r => r.games },
-    { key: 'exp', label: IS_REAL ? 'OPR' : 'Exp. pts', num: true, get: r => r.t.exp_pts, show: fmt1, better: 'high' },
+    { key: 'exp', label: MAIN_STAT, num: true, get: r => r.t.exp_pts, show: fmt1, better: 'high' },
+    { key: 'epaA', label: 'EPA auto', num: true, get: r => r.t.epa_auto, show: fmt1, better: 'high' },
+    { key: 'epaT', label: 'EPA teleop', num: true, get: r => r.t.epa_teleop, show: fmt1, better: 'high' },
+    { key: 'epaE', label: 'EPA endgame', num: true, get: r => r.t.epa_endgame, show: fmt1, better: 'high' },
+    { key: 'opr', label: 'OPR', num: true, get: r => USES_EPA ? r.t.opr : null, show: fmt1, better: 'high' },
     { key: 'auto', label: 'Auto fuel', num: true, get: r => r.t.auto_fuel_avg, show: fmt1, better: 'high' },
     { key: 'teleop', label: 'Teleop fuel', num: true, get: r => r.t.teleop_fuel_avg, show: fmt1, better: 'high' },
     { key: 'aclimbp', label: 'Auto climb %', num: true, get: r => r.t.auto_climb_pct, show: v => v + '%', better: 'high' },
@@ -1606,13 +1627,15 @@
     const key = $('eventKey').value.trim().toLowerCase();
     $('btnUpdate').disabled = true;
     try {
-      const d = await window.TBA.loadEvent(key, TBA_KEY, msg => updateMsg(msg));
+      const d = await window.TBA.loadEvent(key, TBA_KEY, msg => updateMsg(msg), LOAD_OPTIONS);
       saveLive(d);
       store.set('robot-matchup-dataset', 'live:' + d.eventKey);
       const nPhotos = d.teams.filter(t => t.photo_url).length;
+      const epaNote = d.epaCount ? ' EPA from Statbotics for ' + d.epaCount + ' teams.'
+        : ' No EPA from Statbotics (' + (d.epaError || 'no data') + '), so using TBA stats only.';
       updateMsg('Loaded ' + d.teams.length + ' teams (' + nPhotos + ' with robot photos) from ' + d.name
-        + (d.stage === 'baseline' ? ' (event not started: using each team\'s last event).' : '.') + ' Reloading…');
-      setTimeout(() => location.reload(), 1200);
+        + (d.stage === 'baseline' ? ' (event not started: using each team\'s last event).' : '.') + epaNote + ' Reloading…');
+      setTimeout(() => location.reload(), d.epaCount ? 1200 : 3500);
     } catch (e) {
       updateMsg(e.message, true);
     } finally {
@@ -1666,7 +1689,7 @@
     if (!DATA.live || store.get(AUTO_STORE) !== '1' || !TBA_KEY) return;
     if (Date.now() - (DATA.updated || 0) < 10 * 60 * 1000) return; // checked in the last 10 minutes
     try {
-      const d = await window.TBA.loadEvent(DATA.eventKey, TBA_KEY);
+      const d = await window.TBA.loadEvent(DATA.eventKey, TBA_KEY, null, LOAD_OPTIONS);
       saveLive(d);
       if (JSON.stringify(d.teams) === JSON.stringify(DATA.teams)) return;
       const banner = $('banner');
@@ -1680,7 +1703,7 @@
   // ======================================================================================
   // ---------- Alliance Lab: predictions and playoff simulation ----------
   // How it works (all math, no AI service needed):
-  //  1. Each robot's STRENGTH = points it adds per match (OPR from TBA). With "Stats + our votes", it's nudged
+  //  1. Each robot's STRENGTH = points it adds per match (EPA from Statbotics, or OPR from TBA if there's no EPA). With "Stats + our votes", it's nudged
   //     up or down by how the team's votes moved it compared to its stats.
   //  2. An alliance's predicted score = the 3 strengths added up. Real matches bounce around, so each simulated
   //     match adds random "luck" sized from how much this event's alliance scores actually varied.
@@ -1934,6 +1957,10 @@
 
   // The main points number for each game phase (auto / teleop / endgame), whatever this season's game is.
   function phaseStats() {
+    if (USES_EPA && teams.some(t => t.epa_auto != null)) { // EPA's 3 parts add up to the robot's total EPA
+      return [['Auto', 'epa_auto'], ['Teleop', 'epa_teleop'], ['Endgame', 'epa_endgame']]
+        .map(([name, k]) => ({ name, label: 'EPA ' + name.toLowerCase(), get: t => t[k] }));
+    }
     if (BREAKDOWNS.length) {
       return [0, 1, 2].map(ph => {
         const pts = BREAKDOWNS.filter(b => b.phase === ph && b.isPoints).sort((a, b) => b.sd - a.sd)[0]
@@ -2061,8 +2088,11 @@
       const tbl = el('table', { class: 'rank' }, [el('tbody', null, rows)]);
       if (weakest) tbl.querySelector('tr[data-k="' + weakest.k + '"]').classList.add('weakest');
       out.appendChild(el('div', { class: 'table-wrap' }, [tbl]));
-      out.appendChild(el('div', { class: 'low-conf', text: 'Phase numbers are TBA\'s estimates of points each robot adds. The total also counts the rest of the game' +
-        ($('labSource').value === 'votes' && votes.length ? ' and your votes' : '') + ', so phases may not add up exactly.' }));
+      const byVotes = $('labSource').value === 'votes' && votes.length;
+      out.appendChild(el('div', { class: 'low-conf', text: USES_EPA
+        ? 'Phase numbers are Statbotics\' EPA: points each robot adds in auto, teleop and endgame.' + (byVotes ? ' The total also counts your votes, so phases may not add up exactly.' : '')
+        : 'Phase numbers are TBA\'s estimates of points each robot adds. The total also counts the rest of the game' +
+          (byVotes ? ' and your votes' : '') + ', so phases may not add up exactly.' }));
     }
 
     // Swap suggestions: try every available robot in each partner slot
