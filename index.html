@@ -108,7 +108,6 @@
   #btnTie { font-size: 17px; padding: 10px 8px; }
   .tie-note { font-size: 12px; color: var(--muted); text-align: center; margin-top: -4px; }
   #btnUndo { background: transparent; border: 1px dashed var(--line); font-size: 13px; padding: 6px 8px; color: var(--muted); }
-  #btnHelp { background: transparent; border: none; font-size: 13px; color: var(--accent); text-decoration: underline; padding: 2px; }
   .help-box { font-size: 13px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   .help-box p { margin: 0 0 6px; }
   .keys { color: var(--muted); font-size: 12px; text-align: center; }
@@ -224,6 +223,17 @@
   .b-sel { max-width: 260px; }
   .b-summary { display: flex; gap: 22px; align-items: baseline; flex-wrap: wrap; margin: 6px 0 10px; }
   .b-summary .big { font-size: 30px; font-weight: 800; }
+  /* Alliance Lab: small tabs, one section at a time, with a big headline answer on top */
+  .lab-top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .lab-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .lab-tabs button { border: none; border-radius: 0; font-size: 15px; padding: 8px 16px; }
+  .lab-tabs button.active { background: var(--accent); color: var(--accent-text); font-weight: 700; }
+  .lab-headline { font-size: 20px; line-height: 1.5; padding: 12px 16px; margin: 0 0 12px; border-radius: 12px;
+                  background: var(--better); color: var(--better-text); }
+  .lab-headline b { font-size: 26px; font-weight: 800; }
+  .lab-headline .sep { opacity: 0.5; margin: 0 8px; }
+  .lab-pane-settings { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .mini { font-size: 12px; padding: 3px 8px; }
   .b-warn { color: var(--dnp-text); font-weight: 700; }
   table.rank td.ok { color: var(--ok); font-weight: 700; }
   table.rank td.gap { color: var(--down); font-weight: 700; }
@@ -431,30 +441,27 @@
       </div>    </div>
   </section>
 
-  <!-- ALLIANCE LAB SCREEN -->
+  <!-- ALLIANCE LAB SCREEN: small tabs, one section at a time, each with a headline answer on top -->
   <section id="labView" class="hidden">
     <div class="panel lab-settings">
-      <div class="rank-tools">
-        <strong>Alliance Lab</strong>      </div>
-      <div class="form-row">
-        <label class="lbl" for="labSource">Robot strength from</label>
+      <div class="lab-top">
+        <nav class="lab-tabs" id="labTabs">
+          <button data-lab="builder">Our alliance</button>
+          <button data-lab="picks">Best picks</button>
+          <button data-lab="odds">Playoff odds</button>
+          <button data-lab="h2h">3 vs 3</button>
+        </nav>
+        <span class="spacer"></span>
+        <label class="lbl" for="labSource">Robot strength</label>
         <select id="labSource" class="lab-select">
           <option value="votes">Stats + our votes (recommended)</option>
           <option value="stats">Stats only</option>
         </select>
-        <label class="lbl" for="labSeed">Our seed</label>
-        <select id="labSeed" class="lab-select"></select>
-        <label class="lbl" for="labPool">Pick from</label>
-        <select id="labPool" class="lab-select">
-          <option value="8">Top 8</option><option value="16">Top 16</option><option value="24">Top 24</option><option value="all">All teams</option>
-        </select>
-        <button class="primary" id="btnLabRun">▶ Run simulation</button>
       </div>
-      <div class="low-conf" id="labNote"></div>
     </div>
 
-    <div class="panel lab-panel builder">
-      <h3 class="lab-h">Alliance Builder</h3>
+    <div class="panel lab-panel" data-labpane="builder">
+      <div class="lab-headline" id="builderHead"></div>
       <div class="form-row">
         <label class="lbl" for="bCap">Captain</label><select id="bCap" class="lab-select b-sel"></select>
         <label class="lbl" for="bP1">Partner 1</label><select id="bP1" class="lab-select b-sel"></select>
@@ -474,19 +481,28 @@
       <div id="builderOut"></div>
     </div>
 
-    <div class="panel lab-panel">
-      <h3 class="lab-h">Best pick combos for Miss Daisy</h3>
-      <p class="low-conf" id="labCombosNote">Click "Run simulation".</p>
+    <div class="panel lab-panel" data-labpane="picks">
+      <div class="lab-headline" id="picksHead">Running…</div>
+      <div class="lab-pane-settings">
+        <label class="lbl" for="labSeed">Our seed</label>
+        <select id="labSeed" class="lab-select"></select>
+        <label class="lbl" for="labPool">Pick from</label>
+        <select id="labPool" class="lab-select">
+          <option value="8">Top 8</option><option value="16">Top 16</option><option value="24">Top 24</option><option value="all">All teams</option>
+        </select>
+        <span class="low-conf" id="labNote"></span>
+      </div>
+      <p class="low-conf" id="labCombosNote"></p>
       <div class="table-wrap"><table class="rank" id="labCombos"></table></div>
     </div>
 
-    <div class="panel lab-panel">
-      <h3 class="lab-h">Predicted alliances and playoff odds</h3>
+    <div class="panel lab-panel" data-labpane="odds">
+      <div class="lab-headline" id="oddsHead">Running…</div>
       <div class="table-wrap"><table class="rank" id="labAlliances"></table></div>
     </div>
 
-    <div class="panel lab-panel">
-      <h3 class="lab-h">Head-to-head: any 3 vs 3</h3>
+    <div class="panel lab-panel" data-labpane="h2h">
+      <div class="lab-headline h2h-result" id="h2hResult"></div>
       <p class="low-conf">Type team numbers. The first box starts with us.</p>
       <div class="h2h">
         <div class="h2h-side red"><b>Red</b>
@@ -494,7 +510,7 @@
         <div class="h2h-side blue"><b>Blue</b>
           <input class="field h2h-in" id="h2hB1"><input class="field h2h-in" id="h2hB2"><input class="field h2h-in" id="h2hB3"></div>
       </div>
-      <div class="h2h-result" id="h2hResult"></div>
+      <div class="low-conf" id="h2hDetail" style="margin-top:8px"></div>
     </div>
     <p class="low-conf" id="labAccuracy">Checked on the 2026 DCMP: right on 11 of 15 playoff matches. Use it to compare options, not as a guarantee.</p>
   </section>
@@ -1852,30 +1868,71 @@
   const tn = i => i == null ? '—' : String(teams[i].team_number);
   const tname = i => i == null ? '' : teams[i].team_name;
 
+  // The big one-line answer at the top of each Alliance Lab tab. Parts: plain text, or { b: 'bold big text' }, or '|' for a divider.
+  function setHeadline(id, parts) {
+    $(id).replaceChildren(...parts.map(p => p === '|' ? el('span', { class: 'sep', text: '·' })
+      : typeof p === 'string' ? document.createTextNode(p) : el('b', { text: p.b })));
+  }
+
+  // Alliance Lab tabs (only one section shows at a time; the app remembers the last one)
+  function showLabPane(name) {
+    if (!['builder', 'picks', 'odds', 'h2h'].includes(name)) name = 'builder';
+    setup.labPane = name; saveSetup();
+    document.querySelectorAll('#labView [data-labpane]').forEach(p => p.classList.toggle('hidden', p.dataset.labpane !== name));
+    document.querySelectorAll('#labTabs button').forEach(b => b.classList.toggle('active', b.dataset.lab === name));
+  }
+  document.querySelectorAll('#labTabs button').forEach(b => b.addEventListener('click', () => showLabPane(b.dataset.lab)));
+
+  // Runs the simulation shortly after (so "Running…" shows first). Used when the tab opens or a setting changes.
+  let labTimer = null;
+  function scheduleLab() {
+    setHeadline('picksHead', ['Running…']); setHeadline('oddsHead', ['Running…']);
+    clearTimeout(labTimer); labTimer = setTimeout(runLab, 30);
+  }
+
   function renderLabResults() {
     const R = labResult; if (!R) return;
     const ourNum = R.ourIdx >= 0 ? teams[R.ourIdx].team_number : null;
-    $('labNote').textContent = (R.ourIdx >= 0
-      ? 'Miss Daisy is treated as the #' + R.ourSeed + ' captain' + (R.autoSeed && R.autoSeed > 8 ? ' (actual rank #' + R.autoSeed + ' is outside the top 8, so this is a what-if)' : '') + '. '
-      : 'Our team isn\'t at this event, so only the field is simulated. ');
+    $('labNote').textContent = R.ourIdx >= 0
+      ? 'We\'re treated as the #' + R.ourSeed + ' captain' + (R.autoSeed && R.autoSeed > 8 ? ' (actual rank #' + R.autoSeed + ' is outside the top 8, so this is a what-if)' : '') + '.'
+      : '';
 
     // Best combos
     const ct = $('labCombos'); ct.replaceChildren();
     if (!R.combos.length) {
-      $('labCombosNote').textContent = R.ourIdx >= 0 ? 'No valid combos found in the chosen pick list.' : 'Our team isn\'t in this event\'s data.';
+      setHeadline('picksHead', [R.ourIdx >= 0 ? 'No valid combos in the chosen pick list.' : 'Our team isn\'t at this event, so there are no picks to plan.']);
+      $('labCombosNote').textContent = '';
     } else {
+      const c0 = R.combos[0];
+      setHeadline('picksHead', ['Best plan: pick ', { b: tn(c0.A) }, ' + ', { b: tn(c0.B) }, ' → ', { b: pctText(c0.champ) }, ' to win the event', '|',
+                                'reach finals ', { b: pctText(c0.finals) }]);
       $('labCombosNote').textContent = 'Ranked by chance to win the event.'
         + (R.oursMarked.length ? ' Your "Ours" picks are locked in.' : '');
-      ct.appendChild(el('tr', null, ['#', 'First pick', 'Second pick', 'Predicted alliance score', 'Reach finals', 'Win the event']
+      ct.appendChild(el('tr', null, ['#', 'First pick', 'Second pick', 'Predicted alliance score', 'Reach finals', 'Win the event', '']
         .map((h, k) => el('th', { class: k === 3 ? 'num' : '', text: h }))));
-      R.combos.slice(0, 10).forEach((c, k) => ct.appendChild(el('tr', k === 0 ? { class: 'lab-us' } : null, [
-        el('td', { text: String(k + 1) }),
-        el('td', { text: tn(c.A) + '  ' + tname(c.A) }),
-        el('td', { text: tn(c.B) + '  ' + tname(c.B) }),
-        el('td', { class: 'num', text: Math.round(c.score) + ' ± ' + Math.round(R.sigma) }),
-        pctCell(c.finals), pctCell(c.champ),
-      ])));
+      R.combos.slice(0, 10).forEach((c, k) => {
+        // "Try it": put this pair into "Our alliance" and go there, to see the score and weak spots.
+        const tryIt = el('button', { class: 'mini', text: 'Try it →' });
+        tryIt.addEventListener('click', () => {
+          setup.builder = { cap: ourNum, p1: teams[c.A].team_number, p2: teams[c.B].team_number };
+          saveSetup(); showLabPane('builder'); renderBuilder();
+        });
+        ct.appendChild(el('tr', k === 0 ? { class: 'lab-us' } : null, [
+          el('td', { text: String(k + 1) }),
+          el('td', { text: tn(c.A) + '  ' + tname(c.A) }),
+          el('td', { text: tn(c.B) + '  ' + tname(c.B) }),
+          el('td', { class: 'num', text: Math.round(c.score) + ' ± ' + Math.round(R.sigma) }),
+          pctCell(c.finals), pctCell(c.champ), el('td', null, [tryIt]),
+        ]));
+      });
     }
+
+    // Playoff odds headline: most likely winner, and our own chance
+    const fav = R.alliances.map((a, k) => k).sort((x, y) => R.final.champ[y] - R.final.champ[x])[0];
+    const ourK = R.alliances.findIndex(a => a[0] === R.ourIdx);
+    const favText = R.alliances[fav].map(i => tn(i)).join('-');
+    setHeadline('oddsHead', ['Most likely winner: ', { b: 'A' + (fav + 1) }, ' (' + favText + ') ', { b: pctText(R.final.champ[fav]) },
+      ...(ourK >= 0 && ourK !== fav ? ['|', 'Us (A' + (ourK + 1) + '): ', { b: pctText(R.final.champ[ourK]) }] : [])]);
 
     // Alliances + odds
     const at = $('labAlliances'); at.replaceChildren();
@@ -1899,20 +1956,18 @@
   }
 
   function renderH2H() {
-    const R = labResult; const out = $('h2hResult'); out.replaceChildren();
-    if (!R) return;
+    const R = labResult; const detail = $('h2hDetail'); detail.textContent = '';
+    if (!R) { setHeadline('h2hResult', ['Running…']); return; }
     const read = ids => ids.map(id => { const v = parseInt($(id).value, 10); return teams.findIndex(t => t.team_number === v); });
     const red = read(['h2hR1', 'h2hR2', 'h2hR3']), blue = read(['h2hB1', 'h2hB2', 'h2hB3']);
-    if (red.includes(-1) || blue.includes(-1)) { out.textContent = 'Enter 3 team numbers from this event on each side.'; return; }
+    if (red.includes(-1) || blue.includes(-1)) { setHeadline('h2hResult', ['Enter 3 team numbers from this event on each side.']); return; }
     const sr = red.reduce((s, i) => s + R.mu[i], 0), sb = blue.reduce((s, i) => s + R.mu[i], 0);
     const pRed = normCdf((sr - sb) / (R.sigma * Math.SQRT2));
     const lo = s => Math.round(s - 1.28 * R.sigma), hi = s => Math.round(s + 1.28 * R.sigma);
-    out.append(
-      el('div', null, [el('span', { class: 'big', text: 'Red ' + pctText(pRed) }), document.createTextNode('  vs  '),
-                       el('span', { class: 'big', text: 'Blue ' + pctText(1 - pRed) })]),
-      el('div', { class: 'low-conf', text: 'Predicted score: Red ' + Math.round(sr) + ' (usually ' + lo(sr) + '–' + hi(sr) + '), Blue '
-        + Math.round(sb) + ' (usually ' + lo(sb) + '–' + hi(sb) + '). "Usually" = 8 out of 10 qualification matches. '
-        + 'Playoff matches swing about twice as much, so an upset is more likely there.' }));
+    setHeadline('h2hResult', ['Red wins ', { b: pctText(pRed) }, '|', 'Blue wins ', { b: pctText(1 - pRed) }, '|',
+                              'Score ', { b: Math.round(sr) + ' – ' + Math.round(sb) }]);
+    detail.textContent = 'Usually Red ' + lo(sr) + '–' + hi(sr) + ', Blue ' + lo(sb) + '–' + hi(sb)
+      + ' (8 out of 10 qual matches). Playoffs swing about twice as much.';
   }
 
   // ---------- Alliance Builder ----------
@@ -2027,11 +2082,9 @@
 
     const S = sumMu(ally);
     const win = bench ? normCdf((S - bench.S) / (sigmaP * Math.SQRT2)) : null;
-    out.appendChild(el('div', { class: 'b-summary' }, [
-      el('div', null, [el('div', { class: 'low-conf', text: 'Predicted alliance score' }), el('div', { class: 'big', text: String(Math.round(S)) })]),
-      bench ? el('div', null, [el('div', { class: 'low-conf', text: 'Win chance vs. ' + benchName + ' (playoff match)' }), el('div', { class: 'big', text: pctText(win) })]) : el('div', { class: 'low-conf', text: 'Type 3 team numbers to compare against.' }),
-      bench ? el('div', null, [el('div', { class: 'low-conf', text: 'Their predicted score' }), el('div', { class: 'big', text: String(Math.round(bench.S)) })]) : el('span'),
-    ]));
+    if (bench) out.appendChild(el('div', { class: 'low-conf', text: 'Compared with the ' + benchName + ': predicted score '
+      + Math.round(bench.S) + '. Win chance is for one playoff match.' }));
+    else out.appendChild(el('div', { class: 'low-conf', text: 'Type 3 team numbers to compare against.' }));
 
     // Phase table: who adds what, vs. the benchmark
     let weakest = null;
@@ -2053,6 +2106,11 @@
       if (weakest) tbl.querySelector('tr[data-k="' + weakest.k + '"]').classList.add('weakest');
       out.appendChild(el('div', { class: 'table-wrap' }, [tbl]));
     }
+
+    // Headline: score, win chance, weakest area
+    setHeadline('builderHead', ['Predicted score ', { b: String(Math.round(S)) },
+      ...(bench ? ['|', { b: pctText(win) }, bench.teams ? ' to beat ' + bench.teams.map(i => teams[i].team_number).join('-') : ' to beat the top-3 average'] : []),
+      ...(bench && phases.length ? ['|', weakest ? 'Weakest area: ' : 'No weak area ', weakest ? { b: weakest.p.name.toLowerCase() } : '✅'] : [])]);
 
     // Swap suggestions: try every available robot in each partner slot
     if (bench) {
@@ -2147,7 +2205,8 @@
   }));
   $('bBench').addEventListener('change', renderBuilder);
   ['bC1', 'bC2', 'bC3'].forEach(id => $(id).addEventListener('input', renderBuilder));
-  $('labSource').addEventListener('change', renderBuilder);
+  // Any setting change re-runs the simulation (no "Run" button needed).
+  ['labSource', 'labSeed', 'labPool'].forEach(id => $(id).addEventListener('change', () => { renderBuilder(); scheduleLab(); }));
 
   function renderLab() {
     // Seed choices: auto (from qual rank) or a what-if seed 1-8
@@ -2157,10 +2216,10 @@
       $('labPool').value = String(setup.sortTop || '24');
       if (!$('labPool').value) $('labPool').value = '24';
     }
-    if (!labResult) { $('labCombosNote').textContent = 'Running…'; setTimeout(runLab, 30); }
+    showLabPane(setup.labPane || 'builder');
     renderBuilder(); // always fresh: picks up Taken / Ours marks made on other tabs
+    scheduleLab();   // re-run so votes and Taken / Ours marks made since last time are included
   }
-  $('btnLabRun').addEventListener('click', () => { $('labCombosNote').textContent = 'Running…'; setTimeout(runLab, 30); });
   ['h2hR1', 'h2hR2', 'h2hR3', 'h2hB1', 'h2hB2', 'h2hB3'].forEach(id => $(id).addEventListener('input', renderH2H));
 
   // ---------- Tabs ----------
