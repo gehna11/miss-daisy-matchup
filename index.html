@@ -547,7 +547,11 @@
     keys() { try { return Object.keys(localStorage); } catch (e) { return []; } },
   };
   const SETTINGS = window.APP_SETTINGS || {};
-  const TBA_KEY = String(SETTINGS.tbaKey || '').trim();
+  // Website mode (index.html?server=...): TBA data comes through the team website's server, so the
+  // key in settings.js is never used or sent. See tba-event-loader.js.
+  const SERVER_MODE = !!(window.TBA && window.TBA.serverMode);
+  const TBA_KEY = SERVER_MODE ? '' : String(SETTINGS.tbaKey || '').trim();
+  const TBA_ON = SERVER_MODE || !!TBA_KEY;
   const LOAD_OPTIONS = { statboticsUrl: SETTINGS.statboticsUrl }; // where EPA comes from (settings.js)
 
   // ---------- Which data set? ----------
@@ -615,6 +619,8 @@
       Object.assign(out, { auto_fuel_avg: t.auto_fuel, teleop_fuel_avg: t.teleop_fuel,
                            auto_climb_pts: t.auto_tower, endgame_climb_pts: t.endgame_tower });
     }
+    // Our own scouting data (website mode only), already limited to known fields by tba-event-loader.js.
+    if (t.scout) Object.assign(out, t.scout);
     return out;
   }
 
@@ -1625,7 +1631,9 @@
   // ---------- Loading / updating event data from TBA ----------
   // The key lives in js/settings.js, so nobody has to type it in.
   const AUTO_STORE = 'robot-matchup-auto-update';
-  if (TBA_KEY) {
+  if (SERVER_MODE) {
+    $('keyStatus').replaceChildren(el('span', { class: 'key-ok', text: '✓ On the team website\'s server' }));
+  } else if (TBA_KEY) {
     $('keyStatus').replaceChildren(el('span', { class: 'key-ok', text: '✓ Built in' }),
       el('span', { class: 'low-conf', text: '  (set in settings.js)' }));
   } else {
@@ -1657,13 +1665,16 @@
       const nPhotos = d.teams.filter(t => t.photo_url).length;
       const epaNote = d.epaCount ? ' EPA from Statbotics for ' + d.epaCount + ' teams.'
         : ' No EPA from Statbotics (' + (d.epaError || 'no data') + '), so using TBA stats only.';
+      const scoutNote = !SERVER_MODE ? ''
+        : d.scoutCount ? ' Our scouting data for ' + d.scoutCount + ' teams.'
+        : ' No scouting data' + (d.scoutError ? ' (' + d.scoutError + ')' : ' yet') + '.';
       updateMsg('Loaded ' + d.teams.length + ' teams (' + nPhotos + ' with robot photos) from ' + d.name
-        + (d.stage === 'baseline' ? ' (event not started: using each team\'s last event).' : '.') + epaNote + ' Reloading…');
+        + (d.stage === 'baseline' ? ' (event not started: using each team\'s last event).' : '.') + epaNote + scoutNote + ' Reloading…');
       setTimeout(() => location.reload(), d.epaCount ? 1200 : 3500);
     } catch (e) {
       updateMsg(e.message, true);
     } finally {
-      $('btnUpdate').disabled = !TBA_KEY;
+      $('btnUpdate').disabled = !TBA_ON;
     }
   });
 
@@ -1710,7 +1721,7 @@
 
   // When the app opens on a TBA event, quietly check for newer data (if turned on).
   async function autoUpdate() {
-    if (!DATA.live || store.get(AUTO_STORE) !== '1' || !TBA_KEY) return;
+    if (!DATA.live || store.get(AUTO_STORE) !== '1' || !TBA_ON) return;
     if (Date.now() - (DATA.updated || 0) < 10 * 60 * 1000) return; // checked in the last 10 minutes
     try {
       const d = await window.TBA.loadEvent(DATA.eventKey, TBA_KEY, null, LOAD_OPTIONS);

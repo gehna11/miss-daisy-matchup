@@ -13,13 +13,29 @@
   const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
   const round2 = v => (v === undefined || v === null || !Number.isFinite(v)) ? null : Math.round(v * 100) / 100;
 
+  // Website mode: the team website opens the app as index.html?server=/api/robot-matchup.
+  // Then TBA data comes through the website's own server (which keeps the key, so no key is
+  // sent from the page), and our own scouting data is added. Only an address on the same
+  // website is allowed (it must start with a single "/"). Without ?server= nothing changes.
+  function serverBase() {
+    try {
+      const s = new URLSearchParams(location.search).get('server') || '';
+      return /^\/(?!\/)[A-Za-z0-9\/_-]*$/.test(s) ? s.replace(/\/+$/, '') : '';
+    } catch (e) { return ''; }
+  }
+  const SERVER = serverBase();
+
   async function get(path, apiKey) {
     let r;
     try {
-      r = await fetch(BASE + path, { headers: { 'X-TBA-Auth-Key': apiKey } });
+      r = SERVER
+        ? await fetch(SERVER + '/tba' + path)
+        : await fetch(BASE + path, { headers: { 'X-TBA-Auth-Key': apiKey } });
     } catch (e) {
-      throw new Error('Could not reach The Blue Alliance. Check the internet connection.');
+      throw new Error(SERVER ? 'Could not reach the team website\'s server.'
+        : 'Could not reach The Blue Alliance. Check the internet connection.');
     }
+    if (SERVER && (r.status === 401 || r.status === 403)) throw new Error('The team website\'s server could not get data from The Blue Alliance.');
     if (r.status === 401) throw new Error('The Blue Alliance did not accept that API key.');
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('The Blue Alliance returned an error (' + r.status + ').');
@@ -174,7 +190,7 @@
     progress = progress || (() => {});
     options = options || {};
     const key = String(eventKey || '').trim().toLowerCase();
-    if (!apiKey) throw new Error('Add the TBA key to js/settings.js first.');
+    if (!apiKey && !SERVER) throw new Error('Add the TBA key to js/settings.js first.');
     if (!/^\d{4}[a-z0-9]+$/.test(key)) throw new Error('Event keys look like 2026mrcmp (year + event code).');
     progress('Loading event info…');
     const info = await get('/event/' + key + '/simple', apiKey);
@@ -240,13 +256,50 @@
       };
     }).sort((a, b) => a.team_number - b.team_number);
 
+    // Website mode only: add our own scouting data to each team. If it can't be loaded,
+    // everything still works on TBA + Statbotics data.
+    let scoutCount = 0, scoutError = null;
+    if (SERVER) {
+      progress('Loading our scouting data…');
+      try {
+        const scout = await scoutData(key);
+        rows.forEach(r => { const s = scout[r.team_number]; if (s) { r.scout = s; scoutCount++; } });
+      } catch (e) { scoutError = e.message; }
+    }
+
     const nEpa = rows.filter(r => r.epa !== null).length;
     return {
       eventKey: key, name: info.name, year: info.year, kind: 'tba', live: true,
-      source: nEpa ? 'The Blue Alliance + Statbotics' : 'The Blue Alliance',
+      source: (nEpa ? 'The Blue Alliance + Statbotics' : 'The Blue Alliance') + (scoutCount ? ' + our scouting' : ''),
       stage: hasResults ? 'results' : 'baseline', updated: Date.now(), teams: rows,
-      epaCount: nEpa, epaError,
+      epaCount: nEpa, epaError, scoutCount, scoutError,
     };
+  }
+
+  // The scouting fields the app knows how to show. Anything else from the server is ignored.
+  // (No driver rating, by decision.)
+  const SCOUT_FIELDS = ['auto_fuel_avg', 'teleop_fuel_avg', 'auto_climb_pct', 'max_climb', 'climb_success_pct',
+    'defense_rating', 'breakdowns', 'drivetrain', 'fits_under_trench', 'crosses_bump', 'fuel_capacity',
+    'primary_role', 'scout_notes'];
+
+  // Our scouting data from the team website: a list of { team_number, ...fields }.
+  // Returns { teamNumber: { field: value } }, keeping only fields that have a value.
+  async function scoutData(eventKey) {
+    let r;
+    try { r = await fetch(SERVER + '/scout-data/' + encodeURIComponent(eventKey)); }
+    catch (e) { throw new Error('Could not reach the team website for scouting data.'); }
+    if (r.status === 404) return {};
+    if (!r.ok) throw new Error('The team website returned an error for scouting data (' + r.status + ').');
+    const list = await r.json();
+    const out = {};
+    (Array.isArray(list) ? list : []).forEach(item => {
+      const n = Number(item && item.team_number);
+      if (!Number.isInteger(n) || n <= 0) return;
+      const s = {};
+      SCOUT_FIELDS.forEach(f => { if (item[f] !== undefined && item[f] !== null && item[f] !== '') s[f] = item[f]; });
+      if (Object.keys(s).length) out[n] = s;
+    });
+    return out;
   }
 
   // The season TBA considers current (e.g. 2027 once the new season's data opens), not just today's date.
@@ -269,5 +322,5 @@
     return (list || []).filter(e => e.event_type !== 100).map(simple).sort(byStart);
   }
 
-  window.TBA = { loadEvent, listDistrictEvents, listTeamEvents, currentSeason };
+  window.TBA = { loadEvent, listDistrictEvents, listTeamEvents, currentSeason, serverMode: !!SERVER };
 })();
