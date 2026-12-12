@@ -400,6 +400,9 @@
         <label><input type="checkbox" id="showTiers"> Show tiers</label>
         <button id="btnPrint" class="primary">🖨 Print picklist</button>
         <button id="btnCsv">Download ranking (CSV)</button>
+        <button id="btnSaveVotes">💾 Save votes</button>
+        <button id="btnLoadVotes">📂 Load votes</button>
+        <input type="file" id="voteFile" accept=".json,application/json" class="hidden">
         <button id="btnReset">Clear all votes</button>
       </div>
       <div class="table-wrap">
@@ -1289,6 +1292,43 @@
     area.appendChild(el('div', { class: 'p-foot', text: 'Rating = from the team\'s votes, starting from the stats. ' +
       (USES_EPA ? 'EPA from Statbotics; point estimates from The Blue Alliance. ' : IS_REAL ? 'OPR and point estimates from The Blue Alliance. ' : '') + 'Trend = last 4 matches vs. earlier ones.' }));
     window.print();
+  }
+
+  // ---------- Save / load votes as a file ----------
+  // Votes live in ONE browser. A file lets the team back them up or move them to another computer.
+  // Teams are saved by team NUMBER (not list position), so a file still loads if the team list changed a bit.
+  const EVENT_ID = DATA.eventKey || dataId || '';
+  function saveVotesFile() {
+    const num = i => teams[i].team_number;
+    const file = {
+      app: 'robot-matchup-votes', version: 1, event: EVENT_ID, eventName: DATA.name || '', saved: new Date().toISOString(),
+      teams: teams.map(t => t.team_number),
+      votes: votes.map(v => ({ a: num(v.a), b: num(v.b), result: v.result, time: v.time })),
+      setup,
+    };
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const stamp = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes());
+    const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' })),
+                        download: 'robot-matchup-votes_' + (EVENT_ID || 'event') + '_' + stamp + '.json' });
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  async function loadVotesFile(f) {
+    let file;
+    try { file = JSON.parse(await f.text()); } catch (e) { alert('That file isn\'t a Robot Matchup votes file.'); return; }
+    if (!file || file.app !== 'robot-matchup-votes' || !Array.isArray(file.votes)) { alert('That file isn\'t a Robot Matchup votes file.'); return; }
+    if (file.event && EVENT_ID && file.event !== EVENT_ID &&
+        !confirm('This file is from ' + (file.eventName || file.event) + ', but the app is on ' + (DATA.name || EVENT_ID) + '. Load it anyway?')) return;
+    const idx = n => teams.findIndex(t => t.team_number === Number(n));
+    const loaded = file.votes.map(v => ({ a: idx(v.a), b: idx(v.b), result: v.result, time: v.time }))
+      .filter(v => v.a >= 0 && v.b >= 0 && v.a !== v.b && ['a', 'b', 'tie'].includes(v.result));
+    const skipped = file.votes.length - loaded.length;
+    const when = file.saved ? new Date(file.saved).toLocaleString() : 'an unknown time';
+    if (!confirm('Replace the ' + votes.length + ' votes in this browser with ' + loaded.length + ' votes from the file (saved ' + when + ')?'
+      + (skipped ? '\n' + skipped + (skipped === 1 ? ' vote is' : ' votes are') + ' for teams not in this event and will be skipped.' : '')
+      + '\nThe Do Not Pick list, focus group and draft marks from the file are loaded too.')) return;
+    votes = loaded; save();
+    if (file.setup && typeof file.setup === 'object') { Object.assign(setup, file.setup); saveSetup(); }
+    location.reload();
   }
 
   function resetAll() {
@@ -2248,6 +2288,9 @@
   $('btnCsv').addEventListener('click', downloadCsv);
   $('btnPrint').addEventListener('click', printPicklist);
   $('btnReset').addEventListener('click', resetAll);
+  $('btnSaveVotes').addEventListener('click', saveVotesFile);
+  $('btnLoadVotes').addEventListener('click', () => { $('voteFile').value = ''; $('voteFile').click(); });
+  $('voteFile').addEventListener('change', () => { const f = $('voteFile').files[0]; if (f) loadVotesFile(f); });
   $('btnDraftReset').addEventListener('click', resetDraft);
   $('btnStart').addEventListener('click', () => { setup.started = true; saveSetup(); showTab('vote'); });
   for (const k in TABS) $(TABS[k]).addEventListener('click', () => showTab(k));
